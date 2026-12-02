@@ -1,0 +1,15 @@
+# Python / virtual environment
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local scan cache & scratch
+tools/.scan_cache.json
+tools/_rda_tmp/
+
+# Official Anno 2070 icons are extracted locally from the user's own game
+# installation (maindata/Data2.rda) on first run — never commit Ubisoft assets.
+core/data/icons/*.png
+core/data/icons/*.ico
+core/data/icons/*.dds

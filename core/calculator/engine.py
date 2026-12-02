@@ -1,0 +1,233 @@
+"""Production vs. Consumption balance calculator with grouped building/population breakdown."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Dict, List, Tuple
+
+from core.data.loader import GameDatabase
+from core.reader.base import GameSnapshot, IslandState
+
+
+@dataclass(frozen=True)
+class BreakdownEntry:
+    """Grouped producer or consumer entry for a resource's expandable detail panel."""
+
+    label: str
+    count: int  # active buildings (or resident count for consumer_pop)
+    rate_per_min: float
+    kind: str  # "producer" | "consumer_building" | "consumer_pop"
+    total_count: int = 0  # total built buildings (active + paused); equals count for pop
+
+
+@dataclass(frozen=True)
+class GoodBalance:
+    """Net production and consumption summary for a single good (tons/min)."""
+
+    good_id: str
+    name: str
+    name_pt: str
+    category: str
+    production_per_min: float
+    consumption_per_min: float
+    net_per_min: float
+    active_buildings: int
+    producers: Tuple[BreakdownEntry, ...] = ()
+    consumers: Tuple[BreakdownEntry, ...] = ()
+
+
+def eco_balance_multiplier(eco_balance: int) -> float:
+    """Compute Eco-Balance productivity multiplier (clamped between 0.5x and 1.5x)."""
+    return max(0.5, min(1.5, 1.0 + eco_balance / 1000.0))
+
+
+def calculate_island_balance(
+    island: IslandState,
+    db: GameDatabase,
+    apply_eco_modifier: bool = True,
+) -> List[GoodBalance]:
+    """Calculate per-minute production, consumption, net balance, and grouped breakdown."""
+    prod_totals: Dict[str, float] = {}
+    cons_totals: Dict[str, float] = {}
+    building_counts: Dict[str, int] = {}
+    # good_id -> { (kind, label): [active_count, total_count, rate_per_min] }
+    prod_groups: Dict[str, Dict[Tuple[str, str], List[float]]] = {}
+    cons_groups: Dict[str, Dict[Tuple[str, str], List[float]]] = {}
+
+    # 1. Consumption from population tiers
+    for tier_id, residents in island.population.items():
+        if residents <= 0 or tier_id not in db.tiers:
+            continue
+        tier = db.tiers[tier_id]
+        for good_id, rate_per_100 in tier.consumption_per_100.items():
+            cons = (residents / 100.0) * rate_per_100
+            cons_totals[good_id] = cons_totals.get(good_id, 0.0) + cons
+            grp = cons_groups.setdefault(good_id, {})
+            key = ("consumer_pop", tier.name)
+            entry = grp.get(key)
+            if entry is None:
+                grp[key] = [float(residents), float(residents), cons]
+            else:
+                entry[0] += residents
+                entry[1] += residents
+                entry[2] += cons
+
+    # 2. Production & factory/power-plant input consumption (tracking both active & paused totals)
+    eco_mult = eco_balance_multiplier(island.eco_balance) if apply_eco_modifier else 1.0
+    for b in island.buildings:
+        if b.count <= 0 or b.good_id not in db.goods:
+            continue
+        good = db.goods[b.good_id]
+        bld_label = b.building_name or good.building
+        mult = (b.productivity * (eco_mult if good.eco_sensitive else 1.0)) if b.active else 0.0
+
+        if good.base_production_per_min > 0:
+            output = b.count * good.base_production_per_min * mult if b.active else 0.0
+            prod_totals[b.good_id] = prod_totals.get(b.good_id, 0.0) + output
+            if b.active:
+                building_counts[b.good_id] = building_counts.get(b.good_id, 0) + b.count
+            grp = prod_groups.setdefault(b.good_id, {})
+            key = ("producer", bld_label)
+            entry = grp.get(key)
+            act_add = float(b.count) if b.active else 0.0
+            if entry is None:
+                grp[key] = [act_add, float(b.count), output]
+            else:
+                entry[0] += act_add
+                entry[1] += b.count
+                entry[2] += output
+
+        # Item productivity boosts (> 100%) increase output count without increasing
+        # raw-material input consumption (which stays capped at 100% base rate).
+        input_mult = min(1.0, mult) if b.active else 0.0
+        for inp_id, inp_rate in good.inputs_per_min.items():
+            if inp_id in db.goods:
+                cons = b.count * inp_rate * input_mult if b.active else 0.0
+                cons_totals[inp_id] = cons_totals.get(inp_id, 0.0) + cons
+                grp = cons_groups.setdefault(inp_id, {})
+                key = ("consumer_building", bld_label)
+                entry = grp.get(key)
+                act_add = float(b.count) if b.active else 0.0
+                if entry is None:
+                    grp[key] = [act_add, float(b.count), cons]
+                else:
+                    entry[0] += act_add
+                    entry[1] += b.count
+                    entry[2] += cons
+
+    return _build_balance_list(
+        db, prod_totals, cons_totals, building_counts, prod_groups, cons_groups
+    )
+
+
+def calculate_global_balance(
+    snapshot: GameSnapshot,
+    db: GameDatabase,
+    apply_eco_modifier: bool = True,
+) -> List[GoodBalance]:
+    """Aggregate production, consumption, and grouped breakdowns across all islands."""
+    prod_totals: Dict[str, float] = {}
+    cons_totals: Dict[str, float] = {}
+    building_counts: Dict[str, int] = {}
+    prod_groups: Dict[str, Dict[Tuple[str, str], List[float]]] = {}
+    cons_groups: Dict[str, Dict[Tuple[str, str], List[float]]] = {}
+
+    for island in snapshot.islands:
+        for item in calculate_island_balance(
+            island, db, apply_eco_modifier=apply_eco_modifier
+        ):
+            prod_totals[item.good_id] = (
+                prod_totals.get(item.good_id, 0.0) + item.production_per_min
+            )
+            cons_totals[item.good_id] = (
+                cons_totals.get(item.good_id, 0.0) + item.consumption_per_min
+            )
+            building_counts[item.good_id] = (
+                building_counts.get(item.good_id, 0) + item.active_buildings
+            )
+
+            pgrp = prod_groups.setdefault(item.good_id, {})
+            for pe in item.producers:
+                key = (pe.kind, pe.label)
+                tot = pe.total_count or pe.count
+                cur = pgrp.get(key)
+                if cur is None:
+                    pgrp[key] = [float(pe.count), float(tot), pe.rate_per_min]
+                else:
+                    cur[0] += pe.count
+                    cur[1] += tot
+                    cur[2] += pe.rate_per_min
+
+            cgrp = cons_groups.setdefault(item.good_id, {})
+            for ce in item.consumers:
+                key = (ce.kind, ce.label)
+                tot = ce.total_count or ce.count
+                cur = cgrp.get(key)
+                if cur is None:
+                    cgrp[key] = [float(ce.count), float(tot), ce.rate_per_min]
+                else:
+                    cur[0] += ce.count
+                    cur[1] += tot
+                    cur[2] += ce.rate_per_min
+
+    return _build_balance_list(
+        db, prod_totals, cons_totals, building_counts, prod_groups, cons_groups
+    )
+
+
+def _to_entries(group_map: Dict[Tuple[str, str], List[float]]) -> Tuple[BreakdownEntry, ...]:
+    entries = [
+        BreakdownEntry(
+            label=label,
+            count=int(round(act_cnt)),
+            total_count=int(round(tot_cnt)),
+            rate_per_min=round(rate, 3),
+            kind=kind,
+        )
+        for (kind, label), (act_cnt, tot_cnt, rate) in group_map.items()
+        if tot_cnt > 0
+    ]
+    entries.sort(key=lambda e: (-e.rate_per_min, -e.total_count, e.label))
+    return tuple(entries)
+
+
+def _build_balance_list(
+    db: GameDatabase,
+    prod_totals: Dict[str, float],
+    cons_totals: Dict[str, float],
+    building_counts: Dict[str, int],
+    prod_groups: Dict[str, Dict[Tuple[str, str], List[float]]],
+    cons_groups: Dict[str, Dict[Tuple[str, str], List[float]]],
+) -> List[GoodBalance]:
+    active_ids = set(prod_totals.keys()) | set(cons_totals.keys())
+    results: List[GoodBalance] = []
+    for good_id in active_ids:
+        good = db.goods[good_id]
+        prod = round(prod_totals.get(good_id, 0.0), 3)
+        cons = round(cons_totals.get(good_id, 0.0), 3)
+        results.append(
+            GoodBalance(
+                good_id=good_id,
+                name=good.name,
+                name_pt=good.name_pt,
+                category=good.category,
+                production_per_min=prod,
+                consumption_per_min=cons,
+                net_per_min=round(prod - cons, 3),
+                active_buildings=building_counts.get(good_id, 0),
+                producers=_to_entries(prod_groups.get(good_id, {})),
+                consumers=_to_entries(cons_groups.get(good_id, {})),
+            )
+        )
+    # Sort:
+    # 1. Resources with active production (> 0) first (deficits first, then surpluses)
+    # 2. Resources with zero production at the bottom, ordered by highest consumption first
+    results.sort(
+        key=lambda r: (
+            r.production_per_min <= 0,
+            -r.consumption_per_min if r.production_per_min <= 0 else (0 if r.net_per_min < 0 else 1),
+            r.net_per_min if r.production_per_min > 0 else 0.0,
+            r.name_pt,
+        )
+    )
+    return results

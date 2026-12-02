@@ -1,0 +1,42 @@
+{
+  "selected_island_id": "island_eco_main",
+  "islands": [
+    {
+      "island_id": "island_eco_main",
+      "name": "Eden Prime (Eco)",
+      "eco_balance": 120,
+      "population": {
+        "eco_worker": 450,
+        "eco_employee": 600,
+        "eco_engineer": 320
+      },
+      "buildings": [
+        { "good_id": "fish", "count": 4, "productivity": 1.0, "active": true },
+        { "good_id": "tea", "count": 3, "productivity": 1.0, "active": true },
+        { "good_id": "health_food", "count": 2, "productivity": 1.0, "active": true },
+        { "good_id": "communicators", "count": 1, "productivity": 0.85, "active": true },
+        { "good_id": "pasta_dishes", "count": 1, "productivity": 1.0, "active": true },
+        { "good_id": "bio_drinks", "count": 1, "productivity": 1.0, "active": false }
+      ]
+    },
+    {
+      "island_id": "island_tech_lab",
+      "name": "Deep Reef Alpha (Tech)",
+      "eco_balance": 0,
+      "population": {
+        "tech_assistant": 250,
+        "tech_researcher": 300,
+        "tech_genius": 400
+      },
+      "buildings": [
+        { "good_id": "fish", "count": 2, "productivity": 1.0, "active": true },
+        { "good_id": "functional_food", "count": 2, "productivity": 1.0, "active": true },
+        { "good_id": "energy_drinks", "count": 2, "productivity": 1.0, "active": true },
+        { "good_id": "immunity_drugs", "count": 1, "productivity": 1.0, "active": true },
+        { "good_id": "neuroimplants", "count": 1, "productivity": 1.0, "active": true },
+        { "good_id": "lab_instruments", "count": 1, "productivity": 1.0, "active": true },
+        { "good_id": "bionic_suits", "count": 1, "productivity": 1.0, "active": true }
+      ]
+    }
+  ]
+}

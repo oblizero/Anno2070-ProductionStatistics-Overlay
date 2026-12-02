@@ -1,0 +1,1021 @@
+{
+  "version": "1.2.0",
+  "source": "Anno 2070 + Deep Ocean (Consumer, Construction, Industrial, Intermediate & Power Inputs)",
+  "goods": [
+    {
+      "id": "fish",
+      "name": "Fish",
+      "name_pt": "Peixe",
+      "category": "Food",
+      "factions": [
+        "eco",
+        "tycoon",
+        "tech"
+      ],
+      "building": "Fishery",
+      "base_production_per_min": 2.0
+    },
+    {
+      "id": "tea",
+      "name": "Tea",
+      "name_pt": "Chá",
+      "category": "Drink",
+      "factions": [
+        "eco"
+      ],
+      "building": "Tea Plantation",
+      "base_production_per_min": 1.5,
+      "eco_sensitive": true
+    },
+    {
+      "id": "health_food",
+      "name": "Health Food",
+      "name_pt": "Comida Saudável",
+      "category": "Food",
+      "factions": [
+        "eco"
+      ],
+      "building": "Health Food Factory",
+      "base_production_per_min": 3.0,
+      "inputs_per_min": {
+        "rice": 3.0,
+        "vegetables": 3.0
+      }
+    },
+    {
+      "id": "communicators",
+      "name": "Communicators",
+      "name_pt": "Comunicadores",
+      "category": "Lifestyle",
+      "factions": [
+        "eco"
+      ],
+      "building": "Electronics Factory",
+      "base_production_per_min": 2.0,
+      "inputs_per_min": {
+        "microchips": 2.0
+      }
+    },
+    {
+      "id": "pasta_dishes",
+      "name": "Pasta Dishes",
+      "name_pt": "Massas",
+      "category": "Food",
+      "factions": [
+        "eco"
+      ],
+      "building": "Pasta Factory",
+      "base_production_per_min": 1.0,
+      "inputs_per_min": {
+        "flour": 1.0,
+        "vegetables": 1.5
+      }
+    },
+    {
+      "id": "bio_drinks",
+      "name": "Bio Drinks",
+      "name_pt": "Bio-Bebidas",
+      "category": "Drink",
+      "factions": [
+        "eco"
+      ],
+      "building": "Bio-Drink Factory",
+      "base_production_per_min": 1.25,
+      "inputs_per_min": {
+        "fruit": 1.25,
+        "milk": 1.25
+      }
+    },
+    {
+      "id": "service_bots",
+      "name": "Service Bots",
+      "name_pt": "Robôs de Serviço",
+      "category": "Lifestyle",
+      "factions": [
+        "eco"
+      ],
+      "building": "Robot Factory",
+      "base_production_per_min": 1.0,
+      "inputs_per_min": {
+        "microchips": 1.0,
+        "biopolymers": 1.0
+      }
+    },
+    {
+      "id": "3d_projectors",
+      "name": "3D Projectors",
+      "name_pt": "Projetores 3D",
+      "category": "Lifestyle",
+      "factions": [
+        "eco"
+      ],
+      "building": "Beamer Plant",
+      "base_production_per_min": 1.5,
+      "inputs_per_min": {
+        "rare_earths": 0.75,
+        "diamonds": 0.75
+      }
+    },
+    {
+      "id": "liquor",
+      "name": "Liquor",
+      "name_pt": "Licor",
+      "category": "Drink",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Distillery",
+      "base_production_per_min": 1.5
+    },
+    {
+      "id": "convenience_food",
+      "name": "Convenience Food",
+      "name_pt": "Comida Pronta",
+      "category": "Food",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Food Supply Factory",
+      "base_production_per_min": 3.0,
+      "inputs_per_min": {
+        "meat": 3.0,
+        "flavoring": 3.0
+      }
+    },
+    {
+      "id": "plastics",
+      "name": "Plastics",
+      "name_pt": "Plásticos",
+      "category": "Lifestyle",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Plastics Factory",
+      "base_production_per_min": 2.0,
+      "inputs_per_min": {
+        "oil": 2.0
+      }
+    },
+    {
+      "id": "luxury_meals",
+      "name": "Luxury Meals",
+      "name_pt": "Refeições de Luxo",
+      "category": "Food",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Gourmet Factory",
+      "base_production_per_min": 1.0,
+      "inputs_per_min": {
+        "lobster": 1.0,
+        "truffles": 1.5
+      }
+    },
+    {
+      "id": "champagne",
+      "name": "Champagne",
+      "name_pt": "Champanhe",
+      "category": "Drink",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Champagne Cellar",
+      "base_production_per_min": 1.25,
+      "inputs_per_min": {
+        "grapes": 1.25,
+        "sugar": 1.25
+      }
+    },
+    {
+      "id": "jewelry",
+      "name": "Jewelry",
+      "name_pt": "Joias",
+      "category": "Lifestyle",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Jewelry Manufactory",
+      "base_production_per_min": 1.3333,
+      "inputs_per_min": {
+        "gold": 1.3333,
+        "diamonds": 1.3333
+      }
+    },
+    {
+      "id": "pharmaceuticals",
+      "name": "Pharmaceuticals",
+      "name_pt": "Fármacos",
+      "category": "Lifestyle",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Pharmaceuticals Factory",
+      "base_production_per_min": 1.0,
+      "inputs_per_min": {
+        "secret_ingredients": 1.0,
+        "rare_earths": 1.0
+      }
+    },
+    {
+      "id": "functional_food",
+      "name": "Functional Food",
+      "name_pt": "Comida Funcional",
+      "category": "Food",
+      "factions": [
+        "tech"
+      ],
+      "building": "Functional Food Factory",
+      "base_production_per_min": 1.0,
+      "inputs_per_min": {
+        "algae": 1.0
+      }
+    },
+    {
+      "id": "energy_drinks",
+      "name": "Functional Drinks",
+      "name_pt": "Bebidas Funcionais",
+      "category": "Drink",
+      "factions": [
+        "tech"
+      ],
+      "building": "Energy Drink Factory",
+      "base_production_per_min": 1.25,
+      "inputs_per_min": {
+        "coffee": 1.25,
+        "sugar": 1.25
+      }
+    },
+    {
+      "id": "immunity_drugs",
+      "name": "Immunity Drugs",
+      "name_pt": "Imunoterápicos",
+      "category": "Feel-good",
+      "factions": [
+        "tech"
+      ],
+      "building": "Coral Extract Factory",
+      "base_production_per_min": 1.0,
+      "inputs_per_min": {
+        "enzymes": 1.0,
+        "coral": 1.0
+      },
+      "expansion": "Deep Ocean"
+    },
+    {
+      "id": "neuroimplants",
+      "name": "Neuroimplants",
+      "name_pt": "Neuroimplantes",
+      "category": "Scientific",
+      "factions": [
+        "tech"
+      ],
+      "building": "Neurotechnology Factory",
+      "base_production_per_min": 0.6667,
+      "inputs_per_min": {
+        "sponges": 0.6667,
+        "microchips": 1.0
+      },
+      "expansion": "Deep Ocean"
+    },
+    {
+      "id": "lab_instruments",
+      "name": "Laboratory Instruments",
+      "name_pt": "Instrumentos de Lab.",
+      "category": "Lifestyle",
+      "factions": [
+        "tech"
+      ],
+      "building": "Laboratory Outfitter",
+      "base_production_per_min": 1.3333,
+      "inputs_per_min": {
+        "platinum": 0.6667,
+        "iron": 2.0
+      },
+      "expansion": "Deep Ocean"
+    },
+    {
+      "id": "bionic_suits",
+      "name": "Bionic Suits",
+      "name_pt": "Trajes Biônicos",
+      "category": "Lifestyle",
+      "factions": [
+        "tech"
+      ],
+      "building": "Bionics Factory",
+      "base_production_per_min": 0.6667,
+      "inputs_per_min": {
+        "exoskeleton": 0.6667,
+        "biopolymers": 1.0
+      },
+      "expansion": "Deep Ocean"
+    },
+    {
+      "id": "wood",
+      "name": "Wood",
+      "name_pt": "Madeira",
+      "category": "Construction",
+      "factions": [
+        "eco",
+        "tycoon",
+        "tech"
+      ],
+      "building": "Sawmill",
+      "base_production_per_min": 1.3333,
+      "eco_balance_affected": true
+    },
+    {
+      "id": "basalt",
+      "name": "Basalt",
+      "name_pt": "Basalto",
+      "category": "Intermediate",
+      "factions": [
+        "eco",
+        "tycoon",
+        "tech"
+      ],
+      "building": "Basalt Crusher",
+      "base_production_per_min": 1.5
+    },
+    {
+      "id": "building_modules",
+      "name": "Building Modules",
+      "name_pt": "Módulos de Construção",
+      "category": "Construction",
+      "factions": [
+        "eco",
+        "tycoon",
+        "tech"
+      ],
+      "building": "Building Modules Factory",
+      "base_production_per_min": 1.5,
+      "inputs_per_min": {
+        "basalt": 1.5
+      }
+    },
+    {
+      "id": "tools",
+      "name": "Tools",
+      "name_pt": "Ferramentas",
+      "category": "Construction",
+      "factions": [
+        "eco",
+        "tycoon",
+        "tech"
+      ],
+      "building": "Tools Workshop",
+      "base_production_per_min": 2.0,
+      "inputs_per_min": {
+        "iron": 1.0
+      }
+    },
+    {
+      "id": "concrete",
+      "name": "Concrete",
+      "name_pt": "Concreto",
+      "category": "Construction",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Concrete Factory",
+      "base_production_per_min": 2.0,
+      "inputs_per_min": {
+        "sand": 1.0,
+        "limestone": 2.0
+      }
+    },
+    {
+      "id": "steel",
+      "name": "Steel",
+      "name_pt": "Aço",
+      "category": "Construction",
+      "factions": [
+        "eco",
+        "tycoon",
+        "tech"
+      ],
+      "building": "Steelworks",
+      "base_production_per_min": 2.0,
+      "inputs_per_min": {
+        "iron": 4.0
+      }
+    },
+    {
+      "id": "glass",
+      "name": "Glass",
+      "name_pt": "Vidro",
+      "category": "Construction",
+      "factions": [
+        "eco"
+      ],
+      "building": "Glassworks",
+      "base_production_per_min": 2.0,
+      "inputs_per_min": {
+        "sand": 1.0,
+        "limestone": 2.0
+      }
+    },
+    {
+      "id": "carbon",
+      "name": "Carbon",
+      "name_pt": "Carbono",
+      "category": "Construction",
+      "factions": [
+        "tech"
+      ],
+      "building": "Carbon Factory",
+      "base_production_per_min": 1.3333,
+      "inputs_per_min": {
+        "oil": 2.0,
+        "coal": 2.0
+      }
+    },
+    {
+      "id": "coal",
+      "name": "Coal",
+      "name_pt": "Carvão",
+      "category": "Industrial",
+      "factions": [
+        "eco",
+        "tycoon",
+        "tech"
+      ],
+      "building": "Rotary Excavator / Coal Mine",
+      "base_production_per_min": 2.0
+    },
+    {
+      "id": "iron_ore",
+      "name": "Iron Ore",
+      "name_pt": "Minério de Ferro",
+      "category": "Industrial",
+      "factions": [
+        "eco",
+        "tycoon",
+        "tech"
+      ],
+      "building": "Iron Ore Mine",
+      "base_production_per_min": 2.0
+    },
+    {
+      "id": "iron",
+      "name": "Iron",
+      "name_pt": "Ferro",
+      "category": "Industrial",
+      "factions": [
+        "eco",
+        "tycoon",
+        "tech"
+      ],
+      "building": "Iron Smelter",
+      "base_production_per_min": 2.0,
+      "inputs_per_min": {
+        "iron_ore": 2.0,
+        "coal": 2.0
+      }
+    },
+    {
+      "id": "sand",
+      "name": "Sand",
+      "name_pt": "Areia",
+      "category": "Industrial",
+      "factions": [
+        "eco",
+        "tycoon",
+        "tech"
+      ],
+      "building": "Sand Extractor",
+      "base_production_per_min": 3.0
+    },
+    {
+      "id": "limestone",
+      "name": "Limestone",
+      "name_pt": "Calcário",
+      "category": "Industrial",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Limestone Quarry",
+      "base_production_per_min": 2.0
+    },
+    {
+      "id": "crude_oil",
+      "name": "Crude Oil",
+      "name_pt": "Petróleo Bruto",
+      "category": "Industrial",
+      "factions": [
+        "tycoon",
+        "tech"
+      ],
+      "building": "Oil Driller / Oil Rig",
+      "base_production_per_min": 1.0
+    },
+    {
+      "id": "oil",
+      "name": "Oil",
+      "name_pt": "Óleo Refinado",
+      "category": "Industrial",
+      "factions": [
+        "tycoon",
+        "tech"
+      ],
+      "building": "Oil Refinery",
+      "base_production_per_min": 2.0,
+      "inputs_per_min": {
+        "crude_oil": 3.0
+      }
+    },
+    {
+      "id": "kerosene",
+      "name": "Kerosene",
+      "name_pt": "Querosene",
+      "category": "Industrial",
+      "factions": [
+        "eco",
+        "tycoon",
+        "tech"
+      ],
+      "building": "Fuel Factory",
+      "base_production_per_min": 2.0,
+      "inputs_per_min": {
+        "oil": 2.0
+      }
+    },
+    {
+      "id": "copper",
+      "name": "Copper",
+      "name_pt": "Cobre",
+      "category": "Industrial",
+      "factions": [
+        "eco",
+        "tycoon",
+        "tech"
+      ],
+      "building": "Copper Mine",
+      "base_production_per_min": 4.0
+    },
+    {
+      "id": "microchips",
+      "name": "Microchips",
+      "name_pt": "Microchips",
+      "category": "Industrial",
+      "factions": [
+        "eco",
+        "tech"
+      ],
+      "building": "Chip Factory",
+      "base_production_per_min": 2.0,
+      "inputs_per_min": {
+        "sand": 1.0,
+        "copper": 2.0
+      }
+    },
+    {
+      "id": "gold_nuggets",
+      "name": "Gold Nuggets",
+      "name_pt": "Pepitas de Ouro",
+      "category": "Industrial",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Gold Refinery",
+      "base_production_per_min": 1.3333
+    },
+    {
+      "id": "gold",
+      "name": "Gold",
+      "name_pt": "Ouro",
+      "category": "Industrial",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Gold Smeltery",
+      "base_production_per_min": 1.3333,
+      "inputs_per_min": {
+        "gold_nuggets": 1.3333,
+        "coal": 2.0
+      }
+    },
+    {
+      "id": "diamonds",
+      "name": "Diamonds",
+      "name_pt": "Diamantes",
+      "category": "Industrial",
+      "factions": [
+        "tycoon",
+        "tech"
+      ],
+      "building": "Diamond Harvesting Station",
+      "base_production_per_min": 1.3333
+    },
+    {
+      "id": "uranium",
+      "name": "Uranium",
+      "name_pt": "Urânio",
+      "category": "Industrial",
+      "factions": [
+        "tycoon",
+        "tech"
+      ],
+      "building": "Uranium Mine",
+      "base_production_per_min": 0.5
+    },
+    {
+      "id": "fuel_rods",
+      "name": "Fuel Rods",
+      "name_pt": "Barras de Combustível",
+      "category": "Industrial",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Fuel Element Factory",
+      "base_production_per_min": 0.5,
+      "inputs_per_min": {
+        "uranium": 0.5
+      }
+    },
+    {
+      "id": "biopolymers",
+      "name": "Biopolymers",
+      "name_pt": "Biopolímeros",
+      "category": "Industrial",
+      "factions": [
+        "eco",
+        "tech"
+      ],
+      "building": "Biopolymer Factory",
+      "base_production_per_min": 1.0,
+      "inputs_per_min": {
+        "corn": 1.0,
+        "algae": 1.0
+      }
+    },
+    {
+      "id": "weapons",
+      "name": "Weapons / Explosives",
+      "name_pt": "Armas / Explosivos",
+      "category": "Industrial",
+      "factions": [
+        "eco",
+        "tycoon",
+        "tech"
+      ],
+      "building": "Munitions / Weapons Factory",
+      "base_production_per_min": 2.0,
+      "inputs_per_min": {
+        "iron": 2.0
+      }
+    },
+    {
+      "id": "rice",
+      "name": "Rice",
+      "name_pt": "Arroz",
+      "category": "Intermediate",
+      "factions": [
+        "eco",
+        "tycoon"
+      ],
+      "building": "Rice Farm",
+      "base_production_per_min": 3.0,
+      "eco_sensitive": true
+    },
+    {
+      "id": "vegetables",
+      "name": "Vegetables",
+      "name_pt": "Vegetais",
+      "category": "Intermediate",
+      "factions": [
+        "eco"
+      ],
+      "building": "Vegetable Cultivation",
+      "base_production_per_min": 3.0,
+      "eco_sensitive": true
+    },
+    {
+      "id": "grain",
+      "name": "Grain",
+      "name_pt": "Trigo",
+      "category": "Intermediate",
+      "factions": [
+        "eco"
+      ],
+      "building": "Grain Farm",
+      "base_production_per_min": 0.6667,
+      "eco_sensitive": true
+    },
+    {
+      "id": "flour",
+      "name": "Flour",
+      "name_pt": "Farinha",
+      "category": "Intermediate",
+      "factions": [
+        "eco"
+      ],
+      "building": "Flour Mill",
+      "base_production_per_min": 2.0,
+      "inputs_per_min": {
+        "grain": 2.0
+      }
+    },
+    {
+      "id": "fruit",
+      "name": "Fruit",
+      "name_pt": "Frutas",
+      "category": "Intermediate",
+      "factions": [
+        "eco"
+      ],
+      "building": "Fruit Plantation",
+      "base_production_per_min": 0.625,
+      "eco_sensitive": true
+    },
+    {
+      "id": "milk",
+      "name": "Milk",
+      "name_pt": "Leite",
+      "category": "Intermediate",
+      "factions": [
+        "eco"
+      ],
+      "building": "Dairy Farm",
+      "base_production_per_min": 1.25
+    },
+    {
+      "id": "meat",
+      "name": "Meat",
+      "name_pt": "Carne",
+      "category": "Intermediate",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Meat Factory",
+      "base_production_per_min": 1.5
+    },
+    {
+      "id": "grapes",
+      "name": "Grapes",
+      "name_pt": "Uvas",
+      "category": "Intermediate",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Vineyard",
+      "base_production_per_min": 0.625,
+      "eco_sensitive": true
+    },
+    {
+      "id": "sugar",
+      "name": "Sugar",
+      "name_pt": "Açúcar",
+      "category": "Intermediate",
+      "factions": [
+        "tycoon",
+        "tech"
+      ],
+      "building": "Sugar Beet Plantation",
+      "base_production_per_min": 1.25,
+      "eco_sensitive": true
+    },
+    {
+      "id": "coffee",
+      "name": "Coffee",
+      "name_pt": "Café",
+      "category": "Intermediate",
+      "factions": [
+        "tech"
+      ],
+      "building": "Coffee Plantation",
+      "base_production_per_min": 1.25,
+      "eco_sensitive": true
+    },
+    {
+      "id": "algae",
+      "name": "Algae",
+      "name_pt": "Algas",
+      "category": "Intermediate",
+      "factions": [
+        "tech"
+      ],
+      "building": "Aquafarm",
+      "base_production_per_min": 1.0
+    },
+    {
+      "id": "fat",
+      "name": "Omega Acids",
+      "name_pt": "Ácidos Ômega",
+      "category": "Intermediate",
+      "factions": [
+        "tycoon",
+        "tech"
+      ],
+      "building": "Omega Acid Extractor",
+      "base_production_per_min": 0.5
+    },
+    {
+      "id": "flavoring",
+      "name": "Flavoring",
+      "name_pt": "Aromatizantes",
+      "category": "Intermediate",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Flavor Lab",
+      "base_production_per_min": 2.0
+    },
+    {
+      "id": "secret_ingredients",
+      "name": "Secret Ingredients",
+      "name_pt": "Ingredientes Secretos",
+      "category": "Intermediate",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Chemical Plant",
+      "base_production_per_min": 1.0,
+      "inputs_per_min": {
+        "fat": 1.5,
+        "algae": 1.0
+      }
+    },
+    {
+      "id": "manganese_nodules",
+      "name": "Manganese Nodules",
+      "name_pt": "Nódulos de Manganês",
+      "category": "Intermediate",
+      "factions": [
+        "tech"
+      ],
+      "building": "Manganese Excavation",
+      "base_production_per_min": 1.3333
+    },
+    {
+      "id": "rare_earths",
+      "name": "Rare-Earth Elements",
+      "name_pt": "Terras Raras",
+      "category": "Intermediate",
+      "factions": [
+        "eco",
+        "tycoon",
+        "tech"
+      ],
+      "building": "Rare-Earth Borer",
+      "base_production_per_min": 0.6667,
+      "inputs_per_min": {
+        "manganese_nodules": 0.6667
+      }
+    },
+    {
+      "id": "lobster",
+      "name": "Lobster",
+      "name_pt": "Lagosta",
+      "category": "Intermediate",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Lobster Farm",
+      "base_production_per_min": 2.0
+    },
+    {
+      "id": "truffles",
+      "name": "Truffles",
+      "name_pt": "Trufas",
+      "category": "Intermediate",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Truffle Farm",
+      "base_production_per_min": 0.75
+    },
+    {
+      "id": "corn",
+      "name": "Corn",
+      "name_pt": "Milho",
+      "category": "Intermediate",
+      "factions": [
+        "eco",
+        "tech"
+      ],
+      "building": "Corn Farm",
+      "base_production_per_min": 0.5,
+      "eco_sensitive": true
+    },
+    {
+      "id": "enzymes",
+      "name": "Enzymes",
+      "name_pt": "Enzimas",
+      "category": "Intermediate",
+      "factions": [
+        "tech"
+      ],
+      "building": "Gene Pharming Lab",
+      "base_production_per_min": 1.0,
+      "expansion": "Deep Ocean"
+    },
+    {
+      "id": "coral",
+      "name": "Coral",
+      "name_pt": "Corais",
+      "category": "Intermediate",
+      "factions": [
+        "tech"
+      ],
+      "building": "Coral Breeder",
+      "base_production_per_min": 2.0,
+      "expansion": "Deep Ocean"
+    },
+    {
+      "id": "sponges",
+      "name": "Sponges",
+      "name_pt": "Esponjas",
+      "category": "Intermediate",
+      "factions": [
+        "tech"
+      ],
+      "building": "Sponge Farm",
+      "base_production_per_min": 0.6667,
+      "expansion": "Deep Ocean"
+    },
+    {
+      "id": "platinum",
+      "name": "Platinum",
+      "name_pt": "Platina",
+      "category": "Intermediate",
+      "factions": [
+        "tech"
+      ],
+      "building": "Platinum Black Smoker",
+      "base_production_per_min": 0.6667,
+      "expansion": "Deep Ocean"
+    },
+    {
+      "id": "lithium",
+      "name": "Lithium",
+      "name_pt": "Lítio",
+      "category": "Intermediate",
+      "factions": [
+        "tech"
+      ],
+      "building": "Lithium Mine",
+      "base_production_per_min": 0.5,
+      "expansion": "Deep Ocean"
+    },
+    {
+      "id": "energy_cells",
+      "name": "Energy Cells",
+      "name_pt": "Células de Energia",
+      "category": "Intermediate",
+      "factions": [
+        "tech"
+      ],
+      "building": "Energy Cell Factory",
+      "base_production_per_min": 1.0,
+      "inputs_per_min": {
+        "fat": 1.0,
+        "lithium": 1.0
+      },
+      "expansion": "Deep Ocean"
+    },
+    {
+      "id": "exoskeleton",
+      "name": "Exoskeletons",
+      "name_pt": "Exoesqueletos",
+      "category": "Intermediate",
+      "factions": [
+        "tech"
+      ],
+      "building": "Cybernetic Factory",
+      "base_production_per_min": 0.6667,
+      "inputs_per_min": {
+        "platinum": 0.6667,
+        "energy_cells": 1.0
+      },
+      "expansion": "Deep Ocean"
+    },
+    {
+      "id": "coal_power_station",
+      "name": "Coal Power Station",
+      "name_pt": "Usina a Carvão",
+      "category": "Power",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Coal Power Station",
+      "base_production_per_min": 0.0,
+      "inputs_per_min": {
+        "coal": 2.0
+      }
+    },
+    {
+      "id": "nuclear_power_station",
+      "name": "Nuclear Power Plant",
+      "name_pt": "Usina Nuclear",
+      "category": "Power",
+      "factions": [
+        "tycoon"
+      ],
+      "building": "Nuclear Power Plant",
+      "base_production_per_min": 0.0,
+      "inputs_per_min": {
+        "fuel_rods": 0.5
+      }
+    }
+  ]
+}

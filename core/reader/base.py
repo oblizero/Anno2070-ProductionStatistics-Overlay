@@ -1,0 +1,50 @@
+"""Abstract reader interface and snapshot models for Anno 2070 game state."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Dict, List, Protocol
+
+
+@dataclass(frozen=True)
+class BuildingInstance:
+    """Represents one or more production buildings for a specific good."""
+
+    good_id: str
+    count: int = 1
+    productivity: float = 1.0  # 1.0 == 100%
+    active: bool = True
+    building_name: str = ""
+
+
+@dataclass(frozen=True)
+class IslandState:
+    """Represents population and production state on a single island."""
+
+    island_id: str
+    name: str
+    population: Dict[str, int] = field(default_factory=dict)
+    buildings: List[BuildingInstance] = field(default_factory=list)
+    eco_balance: int = 0
+    is_underwater: bool = False
+
+
+@dataclass(frozen=True)
+class GameSnapshot:
+    """Complete snapshot of all player islands at a point in time."""
+
+    selected_island_id: str | None
+    islands: List[IslandState]
+    source: str = "unknown"
+
+
+class GameReader(Protocol):
+    """Protocol implemented by both live memory readers and mock/manual readers."""
+
+    def is_available(self) -> bool:
+        """Return True if this reader can currently provide game data."""
+        ...
+
+    def read_snapshot(self) -> GameSnapshot:
+        """Read the current state of islands, population, and production."""
+        ...

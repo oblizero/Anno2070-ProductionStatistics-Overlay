@@ -1,0 +1,719 @@
+{
+  "60011": {
+    "name": "Productivity",
+    "boost_pct": 25.0,
+    "targets": [],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/features.xml"
+  },
+  "61239": {
+    "name": "BadStormEffect",
+    "boost_pct": 50.0,
+    "targets": [
+      10157,
+      10150,
+      10154,
+      10046,
+      10195,
+      10198,
+      10174,
+      10048,
+      10181,
+      10177,
+      10188,
+      10012
+    ],
+    "template": "BuildingUpgradeGlobal",
+    "source": "patch8.rda:data/config/features/features.xml"
+  },
+  "61240": {
+    "name": "SmogEffect",
+    "boost_pct": 50.0,
+    "targets": [],
+    "template": "IslandResidentBuildingsUpgradeItem",
+    "source": "patch8.rda:data/config/features/features.xml"
+  },
+  "61241": {
+    "name": "GoodStormEffect",
+    "boost_pct": 25.0,
+    "targets": [
+      10157,
+      10150,
+      10154,
+      10046,
+      10195,
+      10198,
+      10174,
+      10048,
+      10181,
+      10177,
+      10188,
+      10012
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/features.xml"
+  },
+  "60369": {
+    "name": "ProductivityAll",
+    "boost_pct": 2.0,
+    "targets": [],
+    "template": "BuildingUpgradeGlobal",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60371": {
+    "name": "ProductivityEco",
+    "boost_pct": 4.0,
+    "targets": [],
+    "template": "BuildingUpgradeGlobal",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60372": {
+    "name": "ProductivityTycoon",
+    "boost_pct": 4.0,
+    "targets": [],
+    "template": "BuildingUpgradeGlobal",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60373": {
+    "name": "ProductivityTech",
+    "boost_pct": 4.0,
+    "targets": [
+      40000025,
+      10206,
+      10207,
+      10208,
+      10269
+    ],
+    "template": "BuildingUpgradeGlobal",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60412": {
+    "name": "ProductivityAll",
+    "boost_pct": 4.0,
+    "targets": [],
+    "template": "BuildingUpgradeGlobal",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60414": {
+    "name": "ProductivityEco",
+    "boost_pct": 6.0,
+    "targets": [],
+    "template": "BuildingUpgradeGlobal",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60415": {
+    "name": "ProductivityTycoon",
+    "boost_pct": 6.0,
+    "targets": [],
+    "template": "BuildingUpgradeGlobal",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60416": {
+    "name": "ProductivityTech",
+    "boost_pct": 6.0,
+    "targets": [
+      40000025,
+      10206,
+      10207,
+      10208,
+      10269
+    ],
+    "template": "BuildingUpgradeGlobal",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60150": {
+    "name": "ProductionBoostTeaPlantation",
+    "boost_pct": 25.0,
+    "targets": [
+      10048
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60151": {
+    "name": "ProductionBoostDistellery",
+    "boost_pct": 25.0,
+    "targets": [
+      10046
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60152": {
+    "name": "ProductionBoostHealthDrinkFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      10185
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60153": {
+    "name": "ProductionBoostChampagneCellar",
+    "boost_pct": 25.0,
+    "targets": [
+      10158
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60154": {
+    "name": "ProductionBoostEnergyDrinkFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      10197
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60155": {
+    "name": "ProductionBoostCommunicatorFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      10186
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60156": {
+    "name": "ProductionBoostHolographFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      10187
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60157": {
+    "name": "ProductionBoostRobotFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      10191
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60158": {
+    "name": "ProductionBoostPlasticFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      10159
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60159": {
+    "name": "ProductionBoostJewelryManufactory",
+    "boost_pct": 25.0,
+    "targets": [
+      10163
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60160": {
+    "name": "ProductionBoostHealthcareOffice",
+    "boost_pct": 25.0,
+    "targets": [
+      10168
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60161": {
+    "name": "ProductionBoostFishery",
+    "boost_pct": 25.0,
+    "targets": [
+      10045
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60162": {
+    "name": "ProductionBoostFoodSupplyFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      10152
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60163": {
+    "name": "ProductionBoostHealthFoodFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      10176
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60164": {
+    "name": "ProductionBoostGourmetFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      10156
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60165": {
+    "name": "ProductionBoostBakery",
+    "boost_pct": 25.0,
+    "targets": [
+      10180
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60166": {
+    "name": "ProductionBoostFunctionalFoodFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      10194
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60167": {
+    "name": "ProductionBoostArsenal",
+    "boost_pct": 25.0,
+    "targets": [
+      10120
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60168": {
+    "name": "ProductionBoostHeavyArsenal",
+    "boost_pct": 25.0,
+    "targets": [
+      10081
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60169": {
+    "name": "ProductionBoostAdvancedArsenal",
+    "boost_pct": 25.0,
+    "targets": [
+      10100
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60170": {
+    "name": "ProductionBoostSawmill",
+    "boost_pct": 25.0,
+    "targets": [
+      10037
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60171": {
+    "name": "ProductionBoostToolFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      10056
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60172": {
+    "name": "ProductionBoostConcreteFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      10148
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60173": {
+    "name": "ProductionBoostGlassWorks",
+    "boost_pct": 25.0,
+    "targets": [
+      10114
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60175": {
+    "name": "ProductionBoostSteelworks",
+    "boost_pct": 25.0,
+    "targets": [
+      10057
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60174": {
+    "name": "ProductionBoostCarbonFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      10112
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60262": {
+    "name": "Senate002EcoItemA",
+    "boost_pct": 5.0,
+    "targets": [],
+    "template": "GlobalProductionBoostUpgrade",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60266": {
+    "name": "Senate002TechItemB",
+    "boost_pct": 10.0,
+    "targets": [
+      10045
+    ],
+    "template": "ProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60308": {
+    "name": "Senate008TycoonItemA",
+    "boost_pct": 10.0,
+    "targets": [
+      10149,
+      10075,
+      10092,
+      40000167
+    ],
+    "template": "ProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60311": {
+    "name": "Senate008TechItemB",
+    "boost_pct": 10.0,
+    "targets": [
+      10149,
+      10075,
+      10092,
+      40000167
+    ],
+    "template": "ProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60326": {
+    "name": "Senate010TycoonItemA",
+    "boost_pct": 10.0,
+    "targets": [],
+    "template": "GlobalProductionBoostUpgrade",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60329": {
+    "name": "Senate010TechItemB",
+    "boost_pct": 10.0,
+    "targets": [],
+    "template": "GlobalProductionBoostUpgrade",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60342": {
+    "name": "Senate012EcoItemA",
+    "boost_pct": 10.0,
+    "targets": [
+      10045,
+      10176,
+      10180,
+      10152,
+      10156,
+      10194
+    ],
+    "template": "ProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60715": {
+    "name": "Senate013TycoonItemA",
+    "boost_pct": 10.0,
+    "targets": [
+      10262,
+      10056,
+      10037,
+      10114,
+      10148,
+      10057,
+      10108,
+      10112
+    ],
+    "template": "GlobalProductionBoostUpgrade",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60718": {
+    "name": "Senate014EcoItemA",
+    "boost_pct": 10.0,
+    "targets": [
+      10061
+    ],
+    "template": "BuildingUpgradeGlobal",
+    "source": "Data1.rda:data/config/features/items.xml"
+  },
+  "60798": {
+    "name": "Senate016EcoItemB",
+    "boost_pct": 10.0,
+    "targets": [
+      10048,
+      10174,
+      10012,
+      10177,
+      10181,
+      10188,
+      10046,
+      10150,
+      10154,
+      10157,
+      10195
+    ],
+    "template": "ProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60731": {
+    "name": "Senate016TechItemA",
+    "boost_pct": 10.0,
+    "targets": [
+      10048,
+      10174,
+      10012,
+      10177,
+      10181,
+      10188,
+      10046,
+      10150,
+      10154,
+      10157,
+      10195
+    ],
+    "template": "ProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60755": {
+    "name": "Senate020TycoonItemA",
+    "boost_pct": 10.0,
+    "targets": [
+      10022,
+      10183,
+      10164
+    ],
+    "template": "BuildingUpgradeGlobal",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60758": {
+    "name": "Senate020TechItemB",
+    "boost_pct": 10.0,
+    "targets": [
+      10022,
+      10183,
+      10164
+    ],
+    "template": "ProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60550": {
+    "name": "EcoPatronAction02",
+    "boost_pct": 50.0,
+    "targets": [
+      10262,
+      10037,
+      10148,
+      10114,
+      10057,
+      10108,
+      10112,
+      10056
+    ],
+    "template": "BuildingUpgradeWorldPatron",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60554": {
+    "name": "TycoonPatronAction02",
+    "boost_pct": 50.0,
+    "targets": [
+      10045,
+      10046,
+      10152,
+      10158,
+      10156,
+      10048,
+      10176,
+      10185,
+      10180,
+      10194,
+      10197,
+      40000019
+    ],
+    "template": "BuildingUpgradeWorldPatron",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60560": {
+    "name": "TechPatronAction04",
+    "boost_pct": 50.0,
+    "targets": [
+      10078,
+      10077
+    ],
+    "template": "BuildingUpgradeWorldPatron",
+    "source": "patch3.rda:data/config/features/items.xml"
+  },
+  "3013096": {
+    "name": "Antibiotikum",
+    "boost_pct": 25.0,
+    "targets": [
+      10045
+    ],
+    "template": "BuildingUpgradeGlobal",
+    "source": "patch4.rda:data/levels/campaign/chapter02_features.xml"
+  },
+  "60253": {
+    "name": "Senate004TycoonItemA",
+    "boost_pct": 10.0,
+    "targets": [
+      10045
+    ],
+    "template": "ProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "60548": {
+    "name": "Senate004TechItemB",
+    "boost_pct": 5.0,
+    "targets": [
+      10045
+    ],
+    "template": "ProductionUpgradeItem",
+    "source": "patch8.rda:data/config/features/items.xml"
+  },
+  "40000042": {
+    "name": "ProductionBoostGenePharmingLab",
+    "boost_pct": 25.0,
+    "targets": [
+      40000007
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "addon1.rda:addondata/config/features/items.xml"
+  },
+  "40000043": {
+    "name": "ProductionBoostElectronicRecycler",
+    "boost_pct": 25.0,
+    "targets": [
+      40000009
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "addon1.rda:addondata/config/features/items.xml"
+  },
+  "40000044": {
+    "name": "ProductionBoostSpongesHarvestingStation",
+    "boost_pct": 25.0,
+    "targets": [
+      40000010
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "addon1.rda:addondata/config/features/items.xml"
+  },
+  "40000045": {
+    "name": "ProductionBoostNeurotechnologyFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      40000012
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "addon1.rda:addondata/config/features/items.xml"
+  },
+  "40000046": {
+    "name": "ProductionBoostEnergyCellFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      40000013
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "addon1.rda:addondata/config/features/items.xml"
+  },
+  "40000047": {
+    "name": "ProductionBoostLithiumHarvestingStation",
+    "boost_pct": 25.0,
+    "targets": [
+      40000014
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "addon1.rda:addondata/config/features/items.xml"
+  },
+  "40000048": {
+    "name": "ProductionBoostBioSuiteFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      40000016
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "addon1.rda:addondata/config/features/items.xml"
+  },
+  "40000049": {
+    "name": "ProductionBoostEquipmentFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      40000017
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "addon1.rda:addondata/config/features/items.xml"
+  },
+  "40000050": {
+    "name": "ProductionBoostCybernaticFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      40000018
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "addon1.rda:addondata/config/features/items.xml"
+  },
+  "40000051": {
+    "name": "ProductionBoostNeuroInfusionFactory",
+    "boost_pct": 25.0,
+    "targets": [
+      40000019
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "addon1.rda:addondata/config/features/items.xml"
+  },
+  "40000052": {
+    "name": "ProductionBoostBlackSmokerPlatinum",
+    "boost_pct": 25.0,
+    "targets": [
+      40000025
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "addon1.rda:addondata/config/features/items.xml"
+  },
+  "40000053": {
+    "name": "ProductionBoostBlackSmokerGold",
+    "boost_pct": 25.0,
+    "targets": [
+      10206
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "addon1.rda:addondata/config/features/items.xml"
+  },
+  "40000054": {
+    "name": "ProductionBoostBlackSmokerCopper",
+    "boost_pct": 25.0,
+    "targets": [
+      10207
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "addon1.rda:addondata/config/features/items.xml"
+  },
+  "40000055": {
+    "name": "ProductionBoostBlackSmokerUranium",
+    "boost_pct": 25.0,
+    "targets": [
+      10208
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "addon1.rda:addondata/config/features/items.xml"
+  },
+  "40000056": {
+    "name": "ProductionBoostBlackSmokerIron",
+    "boost_pct": 25.0,
+    "targets": [
+      10269
+    ],
+    "template": "IslandProductionUpgradeItem",
+    "source": "addon1.rda:addondata/config/features/items.xml"
+  }
+}

@@ -1,0 +1,30 @@
+"""Unit tests for config loading, hotkey parsing, and memory reader fallback."""
+
+from core.config import load_config
+from core.reader.memory_reader import AnnoMemoryReader
+from ui.overlay.hotkey import MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, parse_hotkey
+
+
+def test_parse_hotkey_ctrl_q() -> None:
+    mods, vk = parse_hotkey("Ctrl+Q")
+    assert mods == (MOD_NOREPEAT | MOD_CONTROL)
+    assert vk == ord("Q")
+
+
+def test_parse_hotkey_ctrl_shift_f9() -> None:
+    mods, vk = parse_hotkey("Ctrl+Shift+F9")
+    assert mods == (MOD_NOREPEAT | MOD_CONTROL | MOD_SHIFT)
+    assert vk == 0x70 + 8
+
+
+def test_load_config_defaults() -> None:
+    cfg = load_config()
+    assert cfg.target_process == "Anno5.exe"
+    assert cfg.hotkey == "Ctrl+Q"
+
+
+def test_memory_reader_uncalibrated_returns_unavailable(tmp_path) -> None:
+    uncal = tmp_path / "offsets.json"
+    uncal.write_text('{"calibrated": false}', encoding="utf-8")
+    reader = AnnoMemoryReader(offsets_path=uncal)
+    assert reader.is_available() is False

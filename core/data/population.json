@@ -1,0 +1,159 @@
+{
+  "version": "1.0.0",
+  "unit": "tons_per_min_per_100_residents",
+  "tiers": [
+    {
+      "id": "eco_worker",
+      "name": "Eco Workers",
+      "name_pt": "Trabalhadores Eco",
+      "faction": "eco",
+      "level": 1,
+      "consumption_per_100": {
+        "fish": 0.80,
+        "tea": 0.40
+      }
+    },
+    {
+      "id": "eco_employee",
+      "name": "Eco Employees",
+      "name_pt": "Empregados Eco",
+      "faction": "eco",
+      "level": 2,
+      "consumption_per_100": {
+        "fish": 0.55,
+        "tea": 0.40,
+        "health_food": 0.45
+      }
+    },
+    {
+      "id": "eco_engineer",
+      "name": "Eco Engineers",
+      "name_pt": "Engenheiros Eco",
+      "faction": "eco",
+      "level": 3,
+      "consumption_per_100": {
+        "fish": 0.35,
+        "tea": 0.30,
+        "health_food": 0.35,
+        "communicators": 0.35,
+        "pasta_dishes": 0.15,
+        "bio_drinks": 0.15
+      }
+    },
+    {
+      "id": "eco_executive",
+      "name": "Eco Executives",
+      "name_pt": "Executivos Eco",
+      "faction": "eco",
+      "level": 4,
+      "consumption_per_100": {
+        "fish": 0.25,
+        "tea": 0.20,
+        "health_food": 0.30,
+        "communicators": 0.25,
+        "pasta_dishes": 0.11,
+        "bio_drinks": 0.10,
+        "service_bots": 0.12,
+        "3d_projectors": 0.15
+      }
+    },
+    {
+      "id": "tycoon_worker",
+      "name": "Tycoon Workers",
+      "name_pt": "Trabalhadores Tycoon",
+      "faction": "tycoon",
+      "level": 1,
+      "consumption_per_100": {
+        "fish": 0.80,
+        "liquor": 0.45
+      }
+    },
+    {
+      "id": "tycoon_employee",
+      "name": "Tycoon Employees",
+      "name_pt": "Empregados Tycoon",
+      "faction": "tycoon",
+      "level": 2,
+      "consumption_per_100": {
+        "fish": 0.55,
+        "liquor": 0.40,
+        "convenience_food": 0.50,
+        "plastics": 0.30
+      }
+    },
+    {
+      "id": "tycoon_engineer",
+      "name": "Tycoon Engineers",
+      "name_pt": "Engenheiros Tycoon",
+      "faction": "tycoon",
+      "level": 3,
+      "consumption_per_100": {
+        "fish": 0.35,
+        "liquor": 0.30,
+        "convenience_food": 0.35,
+        "plastics": 0.25,
+        "luxury_meals": 0.15,
+        "champagne": 0.15
+      }
+    },
+    {
+      "id": "tycoon_executive",
+      "name": "Tycoon Executives",
+      "name_pt": "Executivos Tycoon",
+      "faction": "tycoon",
+      "level": 4,
+      "consumption_per_100": {
+        "fish": 0.25,
+        "liquor": 0.20,
+        "convenience_food": 0.25,
+        "plastics": 0.20,
+        "luxury_meals": 0.12,
+        "champagne": 0.12,
+        "jewelry": 0.10,
+        "pharmaceuticals": 0.12
+      }
+    },
+    {
+      "id": "tech_assistant",
+      "name": "Lab Assistants",
+      "name_pt": "Assistentes Tech",
+      "faction": "tech",
+      "level": 1,
+      "consumption_per_100": {
+        "fish": 0.60,
+        "functional_food": 0.45,
+        "energy_drinks": 0.40
+      }
+    },
+    {
+      "id": "tech_researcher",
+      "name": "Researchers",
+      "name_pt": "Pesquisadores Tech",
+      "faction": "tech",
+      "level": 2,
+      "consumption_per_100": {
+        "fish": 0.40,
+        "functional_food": 0.35,
+        "energy_drinks": 0.30,
+        "immunity_drugs": 0.25
+      }
+    },
+    {
+      "id": "tech_genius",
+      "name": "Geniuses",
+      "name_pt": "Gênios Tech",
+      "faction": "tech",
+      "level": 3,
+      "expansion": "Deep Ocean",
+      "consumption_per_100": {
+        "fish": 0.125,
+        "functional_food": 0.16,
+        "energy_drinks": 0.16,
+        "immunity_drugs": 0.20,
+        "neuroimplants": 0.20,
+        "lab_instruments": 0.45,
+        "bionic_suits": 0.45
+      }
+    }
+  ]
+}

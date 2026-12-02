@@ -1,0 +1,1005 @@
+"""Translucent always-on-top overlay window for Anno 2070 production statistics."""
+
+from __future__ import annotations
+
+from datetime import datetime
+import threading
+from typing import List
+
+from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QGuiApplication
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QComboBox,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from core.calculator.engine import (
+    GoodBalance,
+    calculate_global_balance,
+    calculate_island_balance,
+)
+from core.config import AppConfig
+from core.data.loader import GameDatabase
+from core.reader.base import GameReader, GameSnapshot
+from ui.overlay.icons import get_good_icon, get_island_zone_icon
+from ui.overlay.widgets import (
+    BalanceBarWidget,
+    DetailBreakdownWidget,
+    ProductBadgeWidget,
+    RefreshIndicatorWidget,
+)
+
+
+class OverlayWindow(QWidget):
+    """Frameless translucent HUD overlay showing production vs consumption."""
+
+    _snapshot_ready = Signal(object)
+
+    def __init__(
+        self,
+        config: AppConfig,
+        db: GameDatabase,
+        live_reader: GameReader | None,
+        fallback_reader: GameReader | None = None,
+    ) -> None:
+        super().__init__()
+        self.config = config
+        self.db = db
+        self.live_reader = live_reader
+        self.fallback_reader = fallback_reader
+
+        self._mode = "island"  # "island" | "global"
+        self._drag_pos: QPoint | None = None
+        self._last_snapshot: GameSnapshot | None = None
+        self._last_render_key: tuple | None = None
+        self._last_row_ids: tuple[str, ...] | None = None
+        self._expanded_goods: set[str] = set()
+        self._row_to_good_id: dict[int, str] = {}
+        self._poll_in_flight: bool = False
+        self._good_tiers = self.db.good_tier_levels()
+        self._sort_col: int | None = None
+        self._sort_desc: bool = True
+        self._base_headers = [
+            "Resource",
+            "Production vs Consumption",
+            "Prod./min",
+            "Cons./min",
+            "Net/min",
+            "Buildings",
+        ]
+
+        self._setup_window()
+        self._build_ui()
+        self._apply_styles()
+
+        self._snapshot_ready.connect(self._apply_snapshot)
+
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self.refresh_data)
+        self._timer.start(max(500, self.config.refresh_interval_ms))
+
+        # Lightweight header clock animation timer (120ms, only ticks when visible)
+        self._clock_timer = QTimer(self)
+        self._clock_timer.timeout.connect(self._tick_refresh_clock)
+        self._clock_timer.start(120)
+
+        if self.live_reader is not None and self.fallback_reader is None:
+            # Show window immediately and run first memory scan in background
+            self.source_badge.setText("CONNECTING...")
+            self.table.setVisible(False)
+            self.empty_state_label.setText(
+                "CONNECTING TO ANNO 2070...\n\n"
+                "Scanning process memory in background."
+            )
+            self.empty_state_label.setVisible(True)
+            QTimer.singleShot(50, self.refresh_data)
+        else:
+            self.refresh_data(sync=True)
+
+    def _setup_window(self) -> None:
+        self.setWindowTitle("Anno 2070 - Production Statistics Overlay")
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setWindowOpacity(self.config.opacity)
+
+        screen = QGuiApplication.primaryScreen()
+        if screen is not None and self.config.screen_coverage > 0:
+            avail = screen.availableGeometry()
+            w = int(avail.width() * self.config.screen_coverage)
+            h = int(avail.height() * self.config.screen_coverage)
+            self.resize(w, h)
+            self.move(
+                avail.x() + (avail.width() - w) // 2,
+                avail.y() + (avail.height() - h) // 2,
+            )
+        else:
+            self.resize(self.config.window_width, self.config.window_height)
+
+    def _build_ui(self) -> None:
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+
+        self.panel = QWidget(self)
+        self.panel.setObjectName("OverlayPanel")
+        outer.addWidget(self.panel)
+
+        root = QVBoxLayout(self.panel)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+
+        # Header bar (Anno 2070 E.V.E. / S.A.A.T. top frame)
+        header_frame = QWidget(self.panel)
+        header_frame.setObjectName("HeaderBar")
+        header = QHBoxLayout(header_frame)
+        header.setContentsMargins(18, 12, 14, 12)
+        header.setSpacing(10)
+
+        accent_dot = QLabel("◆")
+        accent_dot.setObjectName("AccentGlyph")
+        header.addWidget(accent_dot)
+
+        title = QLabel("ANNO 2070  //  PRODUCTION TELEMETRY")
+        title.setObjectName("TitleLabel")
+        header.addWidget(title)
+        header.addStretch()
+
+        self.refresh_clock = RefreshIndicatorWidget(header_frame)
+        self.refresh_clock.clicked.connect(self._on_manual_rescan)
+        header.addWidget(self.refresh_clock)
+
+        self.source_badge = QLabel("MOCK")
+        self.source_badge.setObjectName("SourceBadge")
+        self.source_badge.setFixedWidth(138)
+        self.source_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        header.addWidget(self.source_badge)
+
+        close_btn = QPushButton("✕")
+        close_btn.setObjectName("CloseButton")
+        close_btn.setFixedSize(30, 30)
+        close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        close_btn.clicked.connect(self.hide)
+        header.addWidget(close_btn)
+        root.addWidget(header_frame)
+
+        # Body container
+        body_widget = QWidget(self.panel)
+        body = QVBoxLayout(body_widget)
+        body.setContentsMargins(16, 12, 16, 10)
+        body.setSpacing(10)
+        root.addWidget(body_widget, 1)
+
+        # Controls bar (recessed sci-fi glass strip)
+        controls_frame = QWidget(body_widget)
+        controls_frame.setObjectName("ControlsBar")
+        controls = QHBoxLayout(controls_frame)
+        controls.setContentsMargins(10, 8, 10, 8)
+        controls.setSpacing(10)
+
+        self.btn_global = QPushButton("Global (Empire)")
+        self.btn_global.setObjectName("ModeButton")
+        self.btn_global.setCheckable(True)
+        self.btn_global.setChecked(False)
+        self.btn_global.setFixedWidth(148)
+        self.btn_global.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_global.toggled.connect(self._on_global_toggled)
+
+        self.merge_group = QWidget(controls_frame)
+        self.merge_group.setObjectName("MergeGroup")
+        self.merge_group.setProperty("merged", "false")
+        merge_layout = QHBoxLayout(self.merge_group)
+        merge_layout.setContentsMargins(4, 3, 4, 3)
+        merge_layout.setSpacing(6)
+
+        self.island_combo = QComboBox()
+        self.island_combo.setObjectName("IslandCombo")
+        self.island_combo.setProperty("merged", "false")
+        self.island_combo.setMinimumWidth(180)
+        self.island_combo.setIconSize(QSize(22, 22))
+        self.island_combo.currentIndexChanged.connect(self._on_island_changed)
+
+        self.btn_merge = QPushButton("+ Merge")
+        self.btn_merge.setObjectName("MergeButton")
+        self.btn_merge.setCheckable(True)
+        self.btn_merge.setChecked(False)
+        self.btn_merge.setFixedWidth(96)
+        self.btn_merge.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_merge.setToolTip(
+            "Merge two islands into a single combined production & consumption report\n"
+            "(ideal for producer + consumer trade route pairs)."
+        )
+        self.btn_merge.toggled.connect(self._on_merge_toggled)
+
+        self.island_combo_2 = QComboBox()
+        self.island_combo_2.setObjectName("IslandCombo2")
+        self.island_combo_2.setProperty("merged", "false")
+        self.island_combo_2.setMinimumWidth(180)
+        self.island_combo_2.setIconSize(QSize(22, 22))
+        self.island_combo_2.setToolTip("Secondary island to combine when Merge is active.")
+        self.island_combo_2.currentIndexChanged.connect(self._on_island_2_changed)
+
+        merge_layout.addWidget(self.island_combo, 1)
+        merge_layout.addWidget(self.btn_merge)
+        merge_layout.addWidget(self.island_combo_2, 1)
+
+        self.tier_combo = QComboBox()
+        self.tier_combo.setMinimumWidth(185)
+        self.tier_combo.addItem("All Resources", 0)
+        self.tier_combo.addItem("Tier 1 (Workers / Assist.)", 1)
+        self.tier_combo.addItem("Tier 2 (Employees / Res.)", 2)
+        self.tier_combo.addItem("Tier 3 (Engineers / Geniuses)", 3)
+        self.tier_combo.addItem("Tier 4 (Executives)", 4)
+        self.tier_combo.addItem("Construction / Industry / Raw", -1)
+        self.tier_combo.currentIndexChanged.connect(self._render_table)
+
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText("Filter resource...")
+        self.search_input.setClearButtonEnabled(True)
+        self.search_input.textChanged.connect(self._render_table)
+
+        controls.addWidget(self.btn_global)
+        controls.addWidget(self.merge_group, 2)
+        controls.addWidget(self.tier_combo, 1)
+        controls.addWidget(self.search_input, 1)
+        body.addWidget(controls_frame)
+
+        # Table
+        self.table = QTableWidget(0, 6)
+        self.table.setHorizontalHeaderLabels(self._base_headers)
+        self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(60)
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        self.table.setShowGrid(False)
+        self.table.setIconSize(QSize(42, 42))
+        self.table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.table.cellClicked.connect(self._on_table_cell_clicked)
+        hdr = self.table.horizontalHeader()
+        hdr.setSectionsClickable(True)
+        hdr.setCursor(Qt.CursorShape.PointingHandCursor)
+        hdr.sectionClicked.connect(self._on_header_clicked)
+        hdr.sectionDoubleClicked.connect(self._on_header_clicked)
+        hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
+        hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        for col in (2, 3, 4, 5):
+            hdr.setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed)
+        self.table.setColumnWidth(0, 290)
+        self.table.setColumnWidth(2, 130)
+        self.table.setColumnWidth(3, 130)
+        self.table.setColumnWidth(4, 130)
+        self.table.setColumnWidth(5, 115)
+        self._update_header_arrows()
+        body.addWidget(self.table, 1)
+
+        self.empty_state_label = QLabel(
+            "WAITING FOR ANNO 2070 (Anno5.exe)\n\n"
+            "Launch the game and load a save to display live production & consumption telemetry."
+        )
+        self.empty_state_label.setObjectName("EmptyStateLabel")
+        self.empty_state_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty_state_label.setVisible(False)
+        body.addWidget(self.empty_state_label, 1)
+
+        # Footer
+        footer = QHBoxLayout()
+        footer.setContentsMargins(4, 2, 4, 2)
+        self.footer_left = QLabel(
+            f"HOTKEY: {self.config.hotkey}   •   DRAG HEADER TO MOVE   •   GREEN: PROD  /  RED: CONS"
+        )
+        self.footer_left.setObjectName("FooterLabel")
+        self.footer_right = QLabel("UPDATED: --:--:--")
+        self.footer_right.setObjectName("FooterLabel")
+        self.footer_right.setFixedWidth(150)
+        self.footer_right.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        footer.addWidget(self.footer_left)
+        footer.addStretch()
+        footer.addWidget(self.footer_right)
+        body.addLayout(footer)
+
+    def _apply_styles(self) -> None:
+        self.setStyleSheet(
+            """
+            #OverlayPanel {
+                background: qlineargradient(
+                    x1:0, y1:0, x2:0, y2:1,
+                    stop:0 rgba(9, 20, 35, 224),
+                    stop:0.5 rgba(12, 26, 44, 214),
+                    stop:1 rgba(7, 16, 29, 230)
+                );
+                border: 1.5px solid rgba(56, 189, 248, 135);
+                border-radius: 12px;
+            }
+            #HeaderBar {
+                background: qlineargradient(
+                    x1:0, y1:0, x2:1, y2:0,
+                    stop:0 rgba(12, 46, 74, 210),
+                    stop:0.6 rgba(14, 34, 58, 195),
+                    stop:1 rgba(9, 22, 38, 215)
+                );
+                border-top-left-radius: 11px;
+                border-top-right-radius: 11px;
+                border-bottom: 1px solid rgba(56, 189, 248, 110);
+            }
+            #ControlsBar {
+                background-color: rgba(8, 18, 32, 165);
+                border: 1px solid rgba(56, 189, 248, 55);
+                border-radius: 8px;
+            }
+            QLabel {
+                color: #e2e8f0;
+                font-family: "Bahnschrift", "Segoe UI", sans-serif;
+            }
+            #AccentGlyph {
+                font-size: 16px;
+                color: #38bdf8;
+            }
+            #TitleLabel {
+                font-size: 18px;
+                font-weight: 700;
+                letter-spacing: 1.6px;
+                color: #e0f2fe;
+            }
+            #SourceBadge {
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.8px;
+                padding: 4px 10px;
+                border-radius: 5px;
+                background-color: rgba(245, 158, 11, 40);
+                color: #fbbf24;
+                border: 1px solid rgba(245, 158, 11, 130);
+            }
+            #SourceBadge[live="true"] {
+                background-color: rgba(34, 197, 94, 42);
+                color: #4ade80;
+                border: 1px solid rgba(34, 197, 94, 135);
+            }
+            #FooterLabel {
+                font-size: 11px;
+                letter-spacing: 0.7px;
+                color: #7dd3fc;
+            }
+            #EmptyStateLabel {
+                font-size: 16px;
+                font-weight: 600;
+                letter-spacing: 0.8px;
+                color: #94a3b8;
+                background-color: rgba(7, 15, 27, 140);
+                border: 1px dashed rgba(56, 189, 248, 80);
+                border-radius: 8px;
+                padding: 36px;
+            }
+            QPushButton {
+                background: qlineargradient(
+                    x1:0, y1:0, x2:0, y2:1,
+                    stop:0 rgba(26, 45, 68, 210),
+                    stop:1 rgba(16, 30, 48, 210)
+                );
+                color: #cbd5e1;
+                border: 1px solid rgba(56, 189, 248, 65);
+                border-radius: 6px;
+                padding: 7px 14px;
+                font-family: "Bahnschrift", "Segoe UI", sans-serif;
+                font-size: 14px;
+                font-weight: 600;
+                letter-spacing: 0.4px;
+            }
+            QPushButton:checked {
+                background: qlineargradient(
+                    x1:0, y1:0, x2:0, y2:1,
+                    stop:0 rgba(14, 140, 185, 225),
+                    stop:1 rgba(10, 92, 130, 225)
+                );
+                color: #ffffff;
+                border: 1px solid #7dd3fc;
+            }
+            QPushButton:hover {
+                border-color: #38bdf8;
+                color: #ffffff;
+            }
+            #CloseButton {
+                padding: 0px;
+                font-size: 14px;
+                border-radius: 6px;
+                background: rgba(15, 28, 46, 180);
+            }
+            #CloseButton:hover {
+                background: rgba(220, 38, 38, 175);
+                border-color: #f87171;
+            }
+            QComboBox, QLineEdit {
+                background-color: rgba(11, 24, 40, 225);
+                color: #f1f5f9;
+                border: 1px solid rgba(56, 189, 248, 75);
+                border-radius: 6px;
+                padding: 6px 11px;
+                font-family: "Bahnschrift", "Segoe UI", sans-serif;
+                font-size: 14px;
+            }
+            QComboBox:hover, QLineEdit:focus {
+                border-color: #38bdf8;
+            }
+            QComboBox:disabled {
+                color: #475569;
+                border-color: rgba(56, 189, 248, 25);
+                background-color: rgba(9, 18, 30, 140);
+            }
+            #MergeGroup {
+                background-color: transparent;
+                border: 1.5px solid transparent;
+                border-radius: 8px;
+            }
+            #MergeGroup[merged="true"] {
+                background-color: rgba(16, 185, 129, 32);
+                border: 1.5px solid rgba(52, 211, 153, 210);
+                border-radius: 8px;
+            }
+            #IslandCombo[merged="false"] {
+                border: 1.5px solid rgba(56, 189, 248, 75);
+            }
+            #IslandCombo2[merged="false"] {
+                color: #94a3b8;
+                border: 1.5px dashed rgba(56, 189, 248, 60);
+                background-color: rgba(11, 24, 40, 155);
+            }
+            #IslandCombo2[merged="false"]:hover {
+                color: #e2e8f0;
+                border-color: rgba(56, 189, 248, 160);
+            }
+            #IslandCombo[merged="true"], #IslandCombo2[merged="true"] {
+                color: #ecfdf5;
+                border: 1.5px solid #34d399;
+                background-color: rgba(6, 48, 42, 215);
+            }
+            #IslandCombo:disabled, #IslandCombo2:disabled {
+                color: #475569;
+                border: 1.5px solid rgba(56, 189, 248, 25);
+                background-color: rgba(9, 18, 30, 140);
+            }
+            #MergeButton:checked {
+                background: qlineargradient(
+                    x1:0, y1:0, x2:0, y2:1,
+                    stop:0 rgba(16, 185, 129, 235),
+                    stop:1 rgba(5, 122, 85, 240)
+                );
+                color: #ffffff;
+                border: 1.5px solid #6ee7b7;
+            }
+            QToolTip {
+                background-color: #0b1829;
+                color: #e0f2fe;
+                border: 1px solid #38bdf8;
+                padding: 6px 8px;
+                font-family: "Bahnschrift", "Segoe UI", sans-serif;
+                font-size: 12px;
+            }
+            QComboBox::drop-down {
+                border: none;
+                width: 24px;
+            }
+            QComboBox QAbstractItemView {
+                background-color: #0b1829;
+                color: #e2e8f0;
+                border: 1px solid #38bdf8;
+                selection-background-color: #0e7490;
+                selection-color: #ffffff;
+                outline: none;
+                padding: 4px;
+            }
+            QTableWidget {
+                background-color: rgba(7, 15, 27, 110);
+                color: #f1f5f9;
+                border: 1px solid rgba(56, 189, 248, 50);
+                border-radius: 8px;
+                font-family: "Bahnschrift", "Segoe UI", sans-serif;
+                font-size: 16px;
+            }
+            QHeaderView::section {
+                background: qlineargradient(
+                    x1:0, y1:0, x2:0, y2:1,
+                    stop:0 rgba(18, 42, 68, 225),
+                    stop:1 rgba(12, 28, 48, 225)
+                );
+                color: #7dd3fc;
+                border: none;
+                border-bottom: 1.5px solid rgba(56, 189, 248, 110);
+                padding: 10px 12px;
+                font-family: "Bahnschrift", "Segoe UI", sans-serif;
+                font-size: 13px;
+                font-weight: 700;
+                letter-spacing: 0.8px;
+            }
+            QHeaderView::section:hover {
+                background: rgba(14, 116, 144, 185);
+                color: #ffffff;
+            }
+            QTableWidget::item {
+                padding: 6px 12px;
+                border-bottom: 1px solid rgba(56, 189, 248, 30);
+            }
+            QScrollBar:vertical {
+                background: rgba(10, 20, 34, 140);
+                width: 9px;
+                margin: 4px 2px;
+                border-radius: 4px;
+            }
+            QScrollBar::handle:vertical {
+                background: rgba(56, 189, 248, 130);
+                min-height: 28px;
+                border-radius: 4px;
+            }
+            QScrollBar::handle:vertical:hover {
+                background: rgba(125, 211, 252, 220);
+            }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+                height: 0px;
+            }
+            """
+        )
+
+    def _update_merge_visuals(self) -> None:
+        active = (self._mode != "global") and self.btn_merge.isChecked()
+        state = "true" if active else "false"
+        self.btn_merge.setText("⇄ Merged" if active else "+ Merge")
+        for widget in (self.merge_group, self.island_combo, self.island_combo_2):
+            widget.setProperty("merged", state)
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
+
+    def _set_mode(self, mode: str) -> None:
+        self._mode = mode
+        is_global = mode == "global"
+        self.btn_global.blockSignals(True)
+        self.btn_global.setChecked(is_global)
+        self.btn_global.blockSignals(False)
+        self.island_combo.setEnabled(not is_global)
+        self.btn_merge.setEnabled(not is_global)
+        self.island_combo_2.setEnabled(not is_global)
+        self._update_merge_visuals()
+        self._render_table()
+        if self.live_reader is not None and self.isVisible():
+            self.refresh_data()
+
+    def _on_global_toggled(self, checked: bool) -> None:
+        self._set_mode("global" if checked else "island")
+
+    def _on_merge_toggled(self, checked: bool) -> None:
+        self._update_merge_visuals()
+        self._render_table()
+        if self.live_reader is not None and self.isVisible() and self._mode == "island":
+            self.refresh_data()
+
+    def _on_island_changed(self) -> None:
+        self._render_table()
+        if self.live_reader is not None and self.isVisible() and self._mode == "island":
+            self.refresh_data()
+
+    def _on_island_2_changed(self) -> None:
+        if not self.btn_merge.isChecked():
+            return
+        self._render_table()
+        if self.live_reader is not None and self.isVisible() and self._mode == "island":
+            self.refresh_data()
+
+    def _toggle_good_expanded(self, good_id: str) -> None:
+        if good_id in self._expanded_goods:
+            self._expanded_goods.remove(good_id)
+        else:
+            self._expanded_goods.add(good_id)
+        self._last_render_key = None
+        self._last_row_ids = None
+        self._render_table()
+
+    def _on_table_cell_clicked(self, row: int, col: int) -> None:
+        if col != 0:
+            return
+        good_id = self._row_to_good_id.get(row)
+        if good_id:
+            self._toggle_good_expanded(good_id)
+
+    def _on_manual_rescan(self) -> None:
+        if self.live_reader is not None and hasattr(self.live_reader, "trigger_rescan"):
+            self.live_reader.trigger_rescan(force_full=True)
+        self.refresh_data()
+
+    def reload_icons(self) -> None:
+        """Force full table rebuild after on-demand icon extraction finishes."""
+        self._last_render_key = None
+        self._last_row_ids = None
+        self._render_table()
+
+    def _tick_refresh_clock(self) -> None:
+        if not self.isVisible():
+            return
+        scanning = bool(
+            self._poll_in_flight
+            or (self.live_reader is not None and getattr(self.live_reader, "is_scanning", False))
+        )
+        progress = (
+            float(getattr(self.live_reader, "scan_progress", 0.0))
+            if self.live_reader is not None
+            else 0.0
+        )
+        self.refresh_clock.set_state(progress=progress, scanning=scanning)
+        if (
+            self.empty_state_label.isVisible()
+            and self._poll_in_flight
+            and self.live_reader is not None
+            and self._last_snapshot is None
+        ):
+            pct = int(getattr(self.live_reader, "initial_scan_progress", 0.0) * 100)
+            self.empty_state_label.setText(
+                f"CONNECTING TO ANNO 2070...\n\n"
+                f"Scanning game memory...  {pct}%"
+            )
+
+    def _on_header_clicked(self, col: int) -> None:
+        if col not in (0, 2, 3, 4, 5):
+            return
+        if self._sort_col != col:
+            self._sort_col = col
+            self._sort_desc = col != 0  # Numbers: highest first; Name: A-Z first
+        elif self._sort_desc:
+            self._sort_desc = False
+        else:
+            self._sort_col = None  # 3rd click restores default sorting
+        self._update_header_arrows()
+        self._render_table()
+
+    def _update_header_arrows(self) -> None:
+        labels = []
+        for idx, text in enumerate(self._base_headers):
+            if idx == self._sort_col:
+                arrow = "▼" if self._sort_desc else "▲"
+                labels.append(f"{text} {arrow}")
+            elif idx in (0, 2, 3, 4, 5):
+                # Reserve space for the arrow so header text never shifts
+                labels.append(f"{text} \u2003")
+            else:
+                labels.append(text)
+        self.table.setHorizontalHeaderLabels(labels)
+
+    def toggle_visibility(self) -> None:
+        if self.isVisible():
+            self.hide()
+        else:
+            self.show()
+            self.raise_()
+            if self.live_reader is not None and hasattr(self.live_reader, "trigger_rescan"):
+                self.live_reader.trigger_rescan()
+            self.refresh_data()
+
+    def _selected_island_ids(self) -> set[str] | None:
+        if self._mode == "global":
+            return None
+        ids: set[str] = set()
+        id1 = self.island_combo.currentData()
+        if id1:
+            ids.add(id1)
+        if self.btn_merge.isChecked():
+            id2 = self.island_combo_2.currentData()
+            if id2:
+                ids.add(id2)
+        return ids or None
+
+    def _fetch_snapshot(self, target_island_ids: set[str] | None = None) -> GameSnapshot:
+        reader = (
+            self.live_reader
+            if self.live_reader is not None and self.live_reader.is_available()
+            else self.fallback_reader
+        )
+        if reader is None:
+            return GameSnapshot(selected_island_id=None, islands=[], source="waiting")
+        try:
+            if target_island_ids is not None and hasattr(reader, "read_snapshot"):
+                try:
+                    return reader.read_snapshot(target_island_ids=target_island_ids)  # type: ignore[call-arg]
+                except TypeError:
+                    return reader.read_snapshot()
+            return reader.read_snapshot()
+        except Exception:
+            return GameSnapshot(selected_island_id=None, islands=[], source="waiting")
+
+    def refresh_data(self, sync: bool = False) -> None:
+        target_ids = self._selected_island_ids()
+        if sync:
+            self._apply_snapshot(self._fetch_snapshot(target_island_ids=target_ids))
+            return
+        if not self.isVisible() or self._poll_in_flight:
+            return
+        self._poll_in_flight = True
+
+        def _worker() -> None:
+            try:
+                snap = self._fetch_snapshot(target_island_ids=target_ids)
+                self._snapshot_ready.emit(snap)
+            finally:
+                self._poll_in_flight = False
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _apply_snapshot(self, snapshot: GameSnapshot) -> None:
+        self._last_snapshot = snapshot
+
+        is_live = snapshot.source == "live" and bool(snapshot.islands)
+        if is_live:
+            badge_text = "LIVE (Anno5.exe)"
+        elif snapshot.source == "live":
+            badge_text = "NO SAVE LOADED"
+        elif snapshot.source == "mock":
+            badge_text = "TEST MODE"
+        else:
+            badge_text = "WAITING GAME"
+
+        if self.source_badge.text() != badge_text:
+            self.source_badge.setText(badge_text)
+            self.source_badge.setProperty("live", "true" if is_live else "false")
+            self.source_badge.style().unpolish(self.source_badge)
+            self.source_badge.style().polish(self.source_badge)
+
+        has_data = bool(snapshot.islands)
+        self.table.setVisible(has_data)
+        self.empty_state_label.setVisible(not has_data)
+        if not has_data:
+            if snapshot.source == "live":
+                self.empty_state_label.setText(
+                    "ANNO 2070 DETECTED  —  NO ACTIVE SAVE\n\n"
+                    "Load a game or start a match to display live production & consumption telemetry."
+                )
+            else:
+                self.empty_state_label.setText(
+                    "WAITING FOR ANNO 2070 (Anno5.exe)\n\n"
+                    "Launch the game and load a save to display live production & consumption telemetry."
+                )
+
+        new_islands = [(isl.island_id, isl.name, isl.is_underwater) for isl in snapshot.islands]
+        old_islands = [
+            (self.island_combo.itemData(i), self.island_combo.itemText(i))
+            for i in range(self.island_combo.count())
+        ]
+        if [(i, n) for i, n, _ in new_islands] != old_islands:
+            current_id_1 = self.island_combo.currentData()
+            current_id_2 = self.island_combo_2.currentData()
+            for combo, prev_id, fallback_idx in (
+                (self.island_combo, current_id_1, 0),
+                (self.island_combo_2, current_id_2, 1 if len(new_islands) > 1 else 0),
+            ):
+                combo.blockSignals(True)
+                combo.clear()
+                for isl_id, isl_name, is_uw in new_islands:
+                    combo.addItem(get_island_zone_icon(is_uw), isl_name, isl_id)
+                target_id = prev_id or (snapshot.selected_island_id if combo is self.island_combo else None)
+                idx = combo.findData(target_id) if target_id else -1
+                if idx >= 0:
+                    combo.setCurrentIndex(idx)
+                elif combo.count() > fallback_idx:
+                    combo.setCurrentIndex(fallback_idx)
+                combo.blockSignals(False)
+
+        self.footer_right.setText(f"UPDATED: {datetime.now().strftime('%H:%M:%S')}")
+        self._render_table()
+
+    def _render_table(self) -> None:
+        if not self._last_snapshot:
+            return
+
+        is_live = self._last_snapshot.source == "live"
+        apply_eco = not is_live
+
+        balances: List[GoodBalance] = []
+        if self._mode == "global":
+            balances = calculate_global_balance(
+                self._last_snapshot, self.db, apply_eco_modifier=apply_eco
+            )
+        elif self.btn_merge.isChecked():
+            id1 = self.island_combo.currentData() or self._last_snapshot.selected_island_id
+            id2 = self.island_combo_2.currentData()
+            selected_ids = {x for x in (id1, id2) if x}
+            merged_islands = [
+                i for i in self._last_snapshot.islands if i.island_id in selected_ids
+            ]
+            if merged_islands:
+                merged_snap = GameSnapshot(
+                    selected_island_id=None,
+                    islands=merged_islands,
+                    source=self._last_snapshot.source,
+                )
+                balances = calculate_global_balance(
+                    merged_snap, self.db, apply_eco_modifier=apply_eco
+                )
+        else:
+            sel_id = self.island_combo.currentData() or self._last_snapshot.selected_island_id
+            island = next(
+                (i for i in self._last_snapshot.islands if i.island_id == sel_id),
+                self._last_snapshot.islands[0] if self._last_snapshot.islands else None,
+            )
+            if island:
+                balances = calculate_island_balance(
+                    island, self.db, apply_eco_modifier=apply_eco
+                )
+
+        selected_tier = self.tier_combo.currentData()
+        if selected_tier == -1:
+            balances = [
+                b for b in balances if not self._good_tiers.get(b.good_id)
+            ]
+        elif selected_tier:
+            balances = [
+                b for b in balances if selected_tier in self._good_tiers.get(b.good_id, ())
+            ]
+
+        query = self.search_input.text().strip().lower()
+        if query:
+            balances = [
+                b
+                for b in balances
+                if query in b.name.lower() or query in b.name_pt.lower()
+            ]
+
+        if self._sort_col is not None:
+            key_map = {
+                0: lambda b: (b.name_pt if self.config.language == "pt" else b.name).lower(),
+                2: lambda b: b.production_per_min,
+                3: lambda b: b.consumption_per_min,
+                4: lambda b: b.net_per_min,
+                5: lambda b: b.active_buildings,
+            }
+            balances.sort(key=key_map[self._sort_col], reverse=self._sort_desc)
+
+        render_key = tuple(
+            (
+                b.good_id,
+                b.production_per_min,
+                b.consumption_per_min,
+                b.net_per_min,
+                b.active_buildings,
+                b.good_id in self._expanded_goods,
+                b.producers if b.good_id in self._expanded_goods else (),
+                b.consumers if b.good_id in self._expanded_goods else (),
+            )
+            for b in balances
+        )
+        if render_key == self._last_render_key:
+            return
+        self._last_render_key = render_key
+
+        row_ids = tuple(b.good_id for b in balances)
+        bold_font = QFont("Bahnschrift", 13, QFont.Weight.Bold)
+        has_expanded = any(b.good_id in self._expanded_goods for b in balances)
+
+        # Fast in-place update when no rows are expanded and row order is unchanged
+        if (
+            not has_expanded
+            and row_ids == self._last_row_ids
+            and self.table.rowCount() == len(balances)
+        ):
+            for row, item in enumerate(balances):
+                bar = self.table.cellWidget(row, 1)
+                if isinstance(bar, BalanceBarWidget):
+                    bar.set_values(item.production_per_min, item.consumption_per_min)
+                sign = "+" if item.net_per_min > 0 else ""
+                self.table.item(row, 2).setText(f"{item.production_per_min:.2f}")
+                self.table.item(row, 3).setText(f"{item.consumption_per_min:.2f}")
+                net_item = self.table.item(row, 4)
+                net_item.setText(f"{sign}{item.net_per_min:.2f}")
+                net_item.setForeground(
+                    QColor("#4ade80") if item.net_per_min >= 0 else QColor("#f87171")
+                )
+                self.table.item(row, 5).setText(str(item.active_buildings))
+            return
+
+        self._last_row_ids = None if has_expanded else row_ids
+        self._row_to_good_id.clear()
+        total_rows = len(balances) + sum(
+            1 for b in balances if b.good_id in self._expanded_goods
+        )
+
+        scroll_val = self.table.verticalScrollBar().value()
+        self.table.setUpdatesEnabled(False)
+        self.table.clearSpans()
+        self.table.setRowCount(total_rows)
+
+        row = 0
+        for item in balances:
+            is_expanded = item.good_id in self._expanded_goods
+            self._row_to_good_id[row] = item.good_id
+
+            label = item.name_pt if self.config.language == "pt" else item.name
+            icon = get_good_icon(item.good_id, item.category)
+
+            badge = ProductBadgeWidget(
+                icon=icon,
+                label=label,
+                category=item.category,
+                active_buildings=item.active_buildings,
+                expanded=is_expanded,
+            )
+            badge.clicked.connect(lambda gid=item.good_id: self._toggle_good_expanded(gid))
+            bar = BalanceBarWidget(
+                production=item.production_per_min,
+                consumption=item.consumption_per_min,
+            )
+
+            prod_item = QTableWidgetItem(f"{item.production_per_min:.2f}")
+            cons_item = QTableWidgetItem(f"{item.consumption_per_min:.2f}")
+            sign = "+" if item.net_per_min > 0 else ""
+            net_item = QTableWidgetItem(f"{sign}{item.net_per_min:.2f}")
+            bld_item = QTableWidgetItem(str(item.active_buildings))
+
+            for col_item in (prod_item, cons_item, net_item, bld_item):
+                col_item.setTextAlignment(
+                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                )
+
+            net_item.setFont(bold_font)
+            net_item.setForeground(
+                QColor("#4ade80") if item.net_per_min >= 0 else QColor("#f87171")
+            )
+
+            self.table.setRowHeight(row, 60)
+            self.table.setCellWidget(row, 0, badge)
+            self.table.setCellWidget(row, 1, bar)
+            self.table.setItem(row, 2, prod_item)
+            self.table.setItem(row, 3, cons_item)
+            self.table.setItem(row, 4, net_item)
+            self.table.setItem(row, 5, bld_item)
+            row += 1
+
+            if is_expanded:
+                detail = DetailBreakdownWidget(
+                    producers=item.producers,
+                    consumers=item.consumers,
+                )
+                self.table.setSpan(row, 0, 1, 6)
+                self.table.setCellWidget(row, 0, detail)
+                self.table.setRowHeight(row, detail.preferred_height())
+                row += 1
+
+        self.table.verticalScrollBar().setValue(scroll_val)
+        self.table.setUpdatesEnabled(True)
+
+    def _clamp_to_screen(self, pos: QPoint) -> QPoint:
+        """Keep the overlay window completely inside the active monitor's available area."""
+        screen = (
+            QGuiApplication.screenAt(pos + QPoint(self.width() // 2, self.height() // 2))
+            or QGuiApplication.primaryScreen()
+        )
+        if screen is None:
+            return pos
+        avail = screen.availableGeometry()
+        min_x = avail.left()
+        min_y = avail.top()
+        max_x = max(min_x, avail.right() - self.width() + 1)
+        max_y = max(min_y, avail.bottom() - self.height() + 1)
+        return QPoint(
+            max(min_x, min(pos.x(), max_x)),
+            max(min_y, min(pos.y(), max_y)),
+        )
+
+    def mousePressEvent(self, event) -> None:  # type: ignore[override]
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_pos = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            event.accept()
+
+    def mouseMoveEvent(self, event) -> None:  # type: ignore[override]
+        if self._drag_pos is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            target = event.globalPosition().toPoint() - self._drag_pos
+            self.move(self._clamp_to_screen(target))
+            event.accept()
+
+    def mouseReleaseEvent(self, event) -> None:  # type: ignore[override]
+        self._drag_pos = None
+        super().mouseReleaseEvent(event)
