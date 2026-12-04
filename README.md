@@ -15,14 +15,11 @@ An unofficial, **100% read-only**, real-time HUD overlay for **Anno 2070 + Deep 
 
 ## Screenshots
 
-**Live Island Telemetry & Warehouse Stock ETA**
-![Live Island Telemetry](docs/screenshots/overlay_main.jpg)
+![Overlay Main View](docs/screenshots/overlay_main.jpg)
 
-**2-Island `+ Merge` View & Tier Filtering**
-![Merged Islands & Tier Filter](docs/screenshots/overlay_merged_islands.jpg)
+![2-Island Merge](docs/screenshots/overlay_merged_islands.jpg)
 
-**Surface Zone & Tier 1 Filter**
-![Surface Zone & Tier 1 Filter](docs/screenshots/overlay_tier_filter.jpg)
+![Tier Filter](docs/screenshots/overlay_tier_filter.jpg)
 
 ---
 
