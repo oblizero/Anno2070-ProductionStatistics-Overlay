@@ -88,12 +88,25 @@ def calculate_island_balance(
     prod_groups: Dict[str, Dict[Tuple[str, str], List[float]]] = {}
     cons_groups: Dict[str, Dict[Tuple[str, str], List[float]]] = {}
 
-    # 1. Consumption from population tiers
+    # Highest populated tier level per faction on this island (if a higher tier is already
+    # present, all lower-tier unlock thresholds for that faction have already been surpassed).
+    max_level_by_faction: Dict[str, int] = {}
+    for tid, res in island.population.items():
+        if res > 0 and tid in db.tiers:
+            t = db.tiers[tid]
+            if t.level > max_level_by_faction.get(t.faction, 0):
+                max_level_by_faction[t.faction] = t.level
+
+    # 1. Consumption from population tiers (respecting official IntermediateLevel thresholds)
     for tier_id, residents in island.population.items():
         if residents <= 0 or tier_id not in db.tiers:
             continue
         tier = db.tiers[tier_id]
+        has_higher_tier = max_level_by_faction.get(tier.faction, 0) > tier.level
         for good_id, rate_per_100 in tier.consumption_per_100.items():
+            min_pop = tier.unlock_thresholds.get(good_id, 0)
+            if min_pop > 0 and residents < min_pop and not has_higher_tier:
+                continue
             cons = (residents / 100.0) * rate_per_100
             cons_totals[good_id] = cons_totals.get(good_id, 0.0) + cons
             grp = cons_groups.setdefault(good_id, {})

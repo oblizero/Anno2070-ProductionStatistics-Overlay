@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+## [Unreleased]
+
+### Fixed
+- **Population Need Unlock Thresholds:** Respect official Anno 2070 `IntermediateLevel` population thresholds per tier (e.g., `Plastics` requires 600 Tycoon Employees, `Convenience Food` requires 360, `Liquor`/`Tea` require 60, etc., unless a higher tier of the same faction is already present on the island) so locked needs are no longer counted as active consumption.
+- **Settings Dialog Hotkey Lock:** Temporarily pause the global toggle hotkey while the Settings dialog is open (and prevent duplicate Settings windows), so pressing the current hotkey (e.g. `Ctrl+Q`) never toggles the overlay on top of Settings and can be freely captured in the hotkey field.
+
+## [0.8.0-beta] - 2026-12-04
+
+### Added
+- Standalone Windows 64-bit `.exe` release (portable ZIP, no Python or installer required).
+- Live Warehouse Stock (`X / Y`) + ETA (`~Xm left`, `Full ~Xm`, `FULL`, `EMPTY`).
+- 2-Island `+ Merge` view and Surface / All / Underwater zone toggle.
+- Automatic local icon extraction (74 official resource icons extracted on first launch from user's Anno 2070 install).
+- Automatic Vanilla & A.R.R.C. 2170 detection and synchronization (including custom ARRC buildings and productivity buffs).
+- System tray Settings dialog with live preview, Cancel revert, and 1-key / 2-key global hotkey customization.
+- Saved window position and responsive column widths.

@@ -76,26 +76,46 @@ def main() -> int:
     else:
         app.installNativeEventFilter(hotkey_filter)
 
+    _settings_open = False
+
     def _open_settings() -> None:
+        nonlocal _settings_open
+        if _settings_open:
+            return
+        _settings_open = True
         orig_cfg = window.config
         orig_pos = window.pos()
-        dlg = SettingsDialog(orig_cfg, on_preview=window.apply_config)
-        if dlg.exec():
-            new_cfg = dlg.result_config()
-            if new_cfg is not None:
-                if new_cfg.hotkey != orig_cfg.hotkey:
-                    if not hotkey_filter.rebind(new_cfg.hotkey):
+        # Temporarily unregister the global hotkey while Settings is open so pressing
+        # the current hotkey (e.g. Ctrl+Q) never toggles the overlay on top of Settings
+        # and can be freely captured inside the Hotkey field.
+        hotkey_filter.unregister()
+        final_hotkey = orig_cfg.hotkey
+        try:
+            dlg = SettingsDialog(orig_cfg, on_preview=window.apply_config)
+            if dlg.exec():
+                new_cfg = dlg.result_config()
+                if new_cfg is not None:
+                    if hotkey_filter.register(new_cfg.hotkey):
+                        final_hotkey = new_cfg.hotkey
+                    else:
                         # Keep previous hotkey if OS rejected the new one
                         from dataclasses import replace
 
                         new_cfg = replace(new_cfg, hotkey=orig_cfg.hotkey)
-                save_config(new_cfg)
-                window.apply_config(new_cfg)
-                tray.update_hotkey(new_cfg.hotkey)
-        else:
-            # Revert any live preview changes back to pre-dialog state
-            window.apply_config(orig_cfg)
-            window.move(orig_pos)
+                        hotkey_filter.register(orig_cfg.hotkey)
+                        final_hotkey = orig_cfg.hotkey
+                    save_config(new_cfg)
+                    window.apply_config(new_cfg)
+                    tray.update_hotkey(new_cfg.hotkey)
+            else:
+                # Revert any live preview changes back to pre-dialog state
+                window.apply_config(orig_cfg)
+                window.move(orig_pos)
+                hotkey_filter.register(orig_cfg.hotkey)
+        finally:
+            if not hotkey_filter._registered:
+                hotkey_filter.register(final_hotkey)
+            _settings_open = False
 
     tray = OverlayTrayIcon(
         app=app,

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List
 
@@ -40,6 +40,7 @@ class PopulationTier:
     level: int
     consumption_per_100: Dict[str, float]
     expansion: str = "Base"
+    unlock_thresholds: Dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -122,6 +123,11 @@ def load_database(
                 )
             consumption[good_id] = val
 
+        thresholds = {
+            gid: int(val)
+            for gid, val in item.get("unlock_thresholds", {}).items()
+            if gid in goods and int(val) > 0
+        }
         tier = PopulationTier(
             id=item["id"],
             name=item["name"],
@@ -130,6 +136,7 @@ def load_database(
             level=int(item["level"]),
             consumption_per_100=consumption,
             expansion=item.get("expansion", "Base"),
+            unlock_thresholds=thresholds,
         )
         tiers[tier.id] = tier
 

@@ -11,6 +11,9 @@
       "consumption_per_100": {
         "fish": 0.80,
         "tea": 0.40
+      },
+      "unlock_thresholds": {
+        "tea": 60
       }
     },
     {
@@ -23,6 +26,9 @@
         "fish": 0.55,
         "tea": 0.40,
         "health_food": 0.45
+      },
+      "unlock_thresholds": {
+        "health_food": 360
       }
     },
     {
@@ -38,6 +44,10 @@
         "communicators": 0.35,
         "pasta_dishes": 0.15,
         "bio_drinks": 0.15
+      },
+      "unlock_thresholds": {
+        "pasta_dishes": 250,
+        "bio_drinks": 950
       }
     },
     {
@@ -55,6 +65,9 @@
         "bio_drinks": 0.10,
         "service_bots": 0.12,
         "3d_projectors": 0.15
+      },
+      "unlock_thresholds": {
+        "service_bots": 1200
       }
     },
     {
@@ -66,6 +79,9 @@
       "consumption_per_100": {
         "fish": 0.80,
         "liquor": 0.45
+      },
+      "unlock_thresholds": {
+        "liquor": 60
       }
     },
     {
@@ -79,6 +95,10 @@
         "liquor": 0.40,
         "convenience_food": 0.50,
         "plastics": 0.30
+      },
+      "unlock_thresholds": {
+        "convenience_food": 360,
+        "plastics": 600
       }
     },
     {
@@ -94,6 +114,10 @@
         "plastics": 0.25,
         "luxury_meals": 0.15,
         "champagne": 0.15
+      },
+      "unlock_thresholds": {
+        "luxury_meals": 250,
+        "champagne": 950
       }
     },
     {
@@ -111,6 +135,9 @@
         "champagne": 0.12,
         "jewelry": 0.10,
         "pharmaceuticals": 0.12
+      },
+      "unlock_thresholds": {
+        "pharmaceuticals": 1200
       }
     },
     {
@@ -123,6 +150,10 @@
         "fish": 0.60,
         "functional_food": 0.45,
         "energy_drinks": 0.40
+      },
+      "unlock_thresholds": {
+        "functional_food": 50,
+        "energy_drinks": 100
       }
     },
     {
@@ -136,6 +167,9 @@
         "functional_food": 0.35,
         "energy_drinks": 0.30,
         "immunity_drugs": 0.25
+      },
+      "unlock_thresholds": {
+        "neuroimplants": 600
       }
     },
     {
@@ -153,6 +187,9 @@
         "neuroimplants": 0.20,
         "lab_instruments": 0.45,
         "bionic_suits": 0.45
+      },
+      "unlock_thresholds": {
+        "bionic_suits": 600
       }
     }
   ]
