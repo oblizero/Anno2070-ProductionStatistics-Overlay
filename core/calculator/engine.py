@@ -32,6 +32,8 @@ class GoodBalance:
     consumption_per_min: float
     net_per_min: float
     active_buildings: int
+    stock: int = 0
+    stock_capacity: int = 0
     producers: Tuple[BreakdownEntry, ...] = ()
     consumers: Tuple[BreakdownEntry, ...] = ()
 
@@ -116,7 +118,14 @@ def calculate_island_balance(
                     entry[2] += cons
 
     return _build_balance_list(
-        db, prod_totals, cons_totals, building_counts, prod_groups, cons_groups
+        db,
+        prod_totals,
+        cons_totals,
+        building_counts,
+        prod_groups,
+        cons_groups,
+        stock_totals=island.stock,
+        stock_capacity=island.stock_capacity,
     )
 
 
@@ -125,14 +134,20 @@ def calculate_global_balance(
     db: GameDatabase,
     apply_eco_modifier: bool = True,
 ) -> List[GoodBalance]:
-    """Aggregate production, consumption, and grouped breakdowns across all islands."""
+    """Aggregate production, consumption, stock, and grouped breakdowns across all islands."""
     prod_totals: Dict[str, float] = {}
     cons_totals: Dict[str, float] = {}
     building_counts: Dict[str, int] = {}
+    stock_totals: Dict[str, int] = {}
+    total_capacity = 0
     prod_groups: Dict[str, Dict[Tuple[str, str], List[float]]] = {}
     cons_groups: Dict[str, Dict[Tuple[str, str], List[float]]] = {}
 
     for island in snapshot.islands:
+        total_capacity += island.stock_capacity
+        for gid, amt in island.stock.items():
+            if gid in db.goods:
+                stock_totals[gid] = stock_totals.get(gid, 0) + amt
         for item in calculate_island_balance(
             island, db, apply_eco_modifier=apply_eco_modifier
         ):
@@ -171,7 +186,14 @@ def calculate_global_balance(
                     cur[2] += ce.rate_per_min
 
     return _build_balance_list(
-        db, prod_totals, cons_totals, building_counts, prod_groups, cons_groups
+        db,
+        prod_totals,
+        cons_totals,
+        building_counts,
+        prod_groups,
+        cons_groups,
+        stock_totals=stock_totals,
+        stock_capacity=total_capacity,
     )
 
 
@@ -198,8 +220,15 @@ def _build_balance_list(
     building_counts: Dict[str, int],
     prod_groups: Dict[str, Dict[Tuple[str, str], List[float]]],
     cons_groups: Dict[str, Dict[Tuple[str, str], List[float]]],
+    stock_totals: Dict[str, int] | None = None,
+    stock_capacity: int = 0,
 ) -> List[GoodBalance]:
-    active_ids = set(prod_totals.keys()) | set(cons_totals.keys())
+    stocks = stock_totals or {}
+    active_ids = (
+        set(prod_totals.keys())
+        | set(cons_totals.keys())
+        | {k for k, v in stocks.items() if v > 0 and k in db.goods}
+    )
     results: List[GoodBalance] = []
     for good_id in active_ids:
         good = db.goods[good_id]
@@ -215,6 +244,8 @@ def _build_balance_list(
                 consumption_per_min=cons,
                 net_per_min=round(prod - cons, 3),
                 active_buildings=building_counts.get(good_id, 0),
+                stock=stocks.get(good_id, 0),
+                stock_capacity=stock_capacity,
                 producers=_to_entries(prod_groups.get(good_id, {})),
                 consumers=_to_entries(cons_groups.get(good_id, {})),
             )

@@ -21,11 +21,17 @@ def test_tier_filter_narrows_goods_and_icons_render() -> None:
     assert total_rows >= 12
 
     # Filter to Tier 1 (Workers / Lab Assistants): fish, tea, functional_food, energy_drinks
+    assert w.tier_combo.property("filtered") == "false"
     idx = w.tier_combo.findData(1)
     assert idx >= 0
     w.tier_combo.setCurrentIndex(idx)
+    assert w.tier_combo.property("filtered") == "true"
     tier1_rows = w.table.rowCount()
     assert 0 < tier1_rows < total_rows
+
+    # Back to All Resources clears amber filter highlight
+    w.tier_combo.setCurrentIndex(w.tier_combo.findData(0))
+    assert w.tier_combo.property("filtered") == "false"
 
     # Verify ProductBadgeWidget (col 0), BalanceBarWidget (col 1) and smooth scroll
     assert w.table.cellWidget(0, 0) is not None
@@ -152,3 +158,55 @@ def test_two_island_merge_toggle_and_search_clear_button() -> None:
     assert w.btn_merge.isEnabled() is False
     assert w.island_combo_2.isEnabled() is False
     assert w.merge_group.property("merged") == "false"
+
+
+def test_zone_three_way_toggle_and_alphabetical_sorting() -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from core.reader.base import GameSnapshot, IslandState
+
+    app = QApplication.instance() or QApplication([])
+    w = OverlayWindow(load_config(), load_database(), None, None)
+    snap = GameSnapshot(
+        selected_island_id="s2",
+        islands=[
+            IslandState(island_id="u2", name="Poseidon", is_underwater=True),
+            IslandState(island_id="s1", name="Venera", is_underwater=False),
+            IslandState(island_id="u1", name="Algamagation", is_underwater=True),
+            IslandState(island_id="s2", name="Alpha", is_underwater=False),
+        ],
+        source="live",
+    )
+    w._apply_snapshot(snap)
+
+    # Default 'All': Surface A-Z first, then Underwater A-Z
+    assert w.btn_zone_all.isChecked() is True
+    assert [w.island_combo.itemText(i) for i in range(w.island_combo.count())] == [
+        "Alpha",
+        "Venera",
+        "Algamagation",
+        "Poseidon",
+    ]
+
+    # Surface only
+    w.btn_zone_surface.click()
+    assert [w.island_combo.itemText(i) for i in range(w.island_combo.count())] == [
+        "Alpha",
+        "Venera",
+    ]
+
+    # Underwater only
+    w.btn_zone_underwater.click()
+    assert [w.island_combo.itemText(i) for i in range(w.island_combo.count())] == [
+        "Algamagation",
+        "Poseidon",
+    ]
+
+    # Back to All
+    w.btn_zone_all.click()
+    assert w.island_combo.count() == 4
+
+    # Combos & buttons must not steal keyboard focus (prevents accidental A/W/S/D selection jumps)
+    from PySide6.QtCore import Qt
+
+    for ctrl in (w.island_combo, w.island_combo_2, w.tier_combo, w.btn_global, w.btn_merge, w.table):
+        assert ctrl.focusPolicy() == Qt.FocusPolicy.NoFocus

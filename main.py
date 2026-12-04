@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import sys
 import threading
 
@@ -17,8 +18,37 @@ from ui.overlay.icons import clear_icon_cache
 from ui.overlay.tray import OverlayTrayIcon, create_overlay_icon
 from ui.overlay.window import OverlayWindow
 
+_SINGLE_INSTANCE_MUTEX_NAME = "Local\\Anno2070ProductionStatisticsOverlay_SingleInstance"
+_ERROR_ALREADY_EXISTS = 183
+
+
+def acquire_single_instance_mutex(name: str = _SINGLE_INSTANCE_MUTEX_NAME) -> int | None:
+    """Acquire a named Windows kernel mutex so only one overlay instance can run.
+
+    Returns the mutex handle on success, or None if another instance is already running.
+    """
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+    kernel32.CreateMutexW.restype = ctypes.c_void_p
+    handle = kernel32.CreateMutexW(None, False, name)
+    if not handle:
+        return None
+    if ctypes.get_last_error() == _ERROR_ALREADY_EXISTS:
+        kernel32.CloseHandle(ctypes.c_void_p(handle))
+        return None
+    return int(handle)
+
+
+def release_single_instance_mutex(handle: int | None) -> None:
+    if handle:
+        ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(handle))
+
 
 def main() -> int:
+    mutex_handle = acquire_single_instance_mutex()
+    if mutex_handle is None:
+        return 0
+
     config = load_config()
     db = load_database()
 
@@ -64,6 +94,7 @@ def main() -> int:
         return app.exec()
     finally:
         hotkey_filter.unregister()
+        release_single_instance_mutex(mutex_handle)
 
 
 if __name__ == "__main__":

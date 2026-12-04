@@ -27,6 +27,8 @@ class IslandState:
     buildings: List[BuildingInstance] = field(default_factory=list)
     eco_balance: int = 0
     is_underwater: bool = False
+    stock: Dict[str, int] = field(default_factory=dict)
+    stock_capacity: int = 0
 
 
 @dataclass(frozen=True)

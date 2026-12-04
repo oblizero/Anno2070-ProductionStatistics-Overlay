@@ -16,6 +16,86 @@ from core.reader.base import BuildingInstance, GameSnapshot, IslandState
 DEFAULT_OFFSETS_PATH = Path(__file__).resolve().parent / "offsets.json"
 DEFAULT_ITEM_BUFFS_PATH = Path(__file__).resolve().parent.parent / "data" / "item_buffs.json"
 
+# Official Anno 2070 + Deep Ocean Product enum (patch8.rda -> datasets.xml -> DataSet 'Product')
+# Used as the key in CWarehouse+0x3E8 std::map<ProductEnum, int32_milli_tons>.
+PRODUCT_ENUM_TO_GOOD_ID: Dict[int, str] = {
+    1: "building_modules",
+    2: "tools",
+    3: "wood",
+    4: "glass",
+    5: "concrete",
+    6: "steel",
+    7: "carbon",
+    8: "fish",
+    9: "pasta_dishes",
+    10: "health_food",
+    11: "convenience_food",
+    12: "luxury_meals",
+    13: "functional_food",
+    14: "tea",
+    15: "bio_drinks",
+    16: "liquor",
+    17: "champagne",
+    18: "energy_drinks",
+    19: "plastics",
+    20: "jewelry",
+    21: "pharmaceuticals",
+    22: "communicators",
+    23: "3d_projectors",
+    24: "service_bots",
+    25: "coal",
+    26: "basalt",
+    27: "iron_ore",
+    28: "iron",
+    29: "copper",
+    30: "limestone",
+    31: "sand",
+    32: "crude_oil",
+    33: "oil",
+    34: "microchips",
+    35: "sugar",
+    36: "manganese_nodules",
+    37: "rare_earths",
+    38: "diamonds",
+    39: "uranium",
+    40: "meat",
+    41: "flavoring",
+    42: "weapons",
+    43: "lobster",
+    44: "truffles",
+    45: "grapes",
+    46: "gold_nuggets",
+    47: "gold",
+    48: "fat",
+    49: "secret_ingredients",
+    50: "rice",
+    51: "vegetables",
+    52: "fruit",
+    53: "milk",
+    54: "grain",
+    55: "flour",
+    56: "corn",
+    57: "biopolymers",
+    58: "coffee",
+    59: "algae",
+    60: "fuel_rods",
+    61: "kerosene",
+    62: "weapons",
+    63: "weapons",
+    64: "weapons",
+    65: "immunity_drugs",
+    66: "lab_instruments",
+    67: "neuroimplants",
+    68: "bionic_suits",
+    69: "enzymes",
+    70: "platinum",
+    71: "sponges",
+    72: "lithium",
+    73: "energy_cells",
+    74: "exoskeleton",
+    75: "coral",
+}
+
 _MEM_COMMIT = 0x1000
 _PAGE_READWRITE = 0x04
 _PAGE_EXECUTE_READWRITE = 0x40
@@ -88,6 +168,8 @@ class AnnoMemoryReader:
         self._full_scan_interval_sec: float = 30.0
         self._scan_in_progress: bool = False
         self._initial_scan_progress: float = 0.0
+        self._last_name_repair_time: float = 0.0
+        self.unsupported_reason: str | None = None
         self._hot_regions: set[int] = set()
         self._known_regions: set[int] = set()
         self._cache_lock = threading.Lock()
@@ -164,6 +246,26 @@ class AnnoMemoryReader:
 
             if self._pm is None:
                 self._pm = pymem.Pymem(self.process_name)
+
+            # Verify target process is 64-bit (not legacy 32-bit Wow64 Anno5.exe)
+            is_wow64 = ctypes.c_bool(False)
+            try:
+                if ctypes.windll.kernel32.IsWow64Process(
+                    self._pm.process_handle, ctypes.byref(is_wow64)
+                ) and is_wow64.value:
+                    self.unsupported_reason = (
+                        "32-bit Anno5.exe detected — this overlay requires the official 64-bit version."
+                    )
+                    try:
+                        self._pm.close_process()
+                    except Exception:
+                        pass
+                    self._pm = None
+                    return False
+            except Exception:
+                pass
+            self.unsupported_reason = None
+
             pid = self._pm.process_id
             if pid != self._last_pid:
                 with self._cache_lock:
@@ -178,6 +280,7 @@ class AnnoMemoryReader:
             return True
         except Exception:
             self._pm = None
+            self.unsupported_reason = None
             with self._cache_lock:
                 self._cached_island_addrs.clear()
                 self._cached_factories.clear()
@@ -188,6 +291,42 @@ class AnnoMemoryReader:
                 self._last_full_scan_time = 0.0
             self._last_pid = None
             return False
+
+    def _read_island_stock(self, island_addr: int) -> Tuple[Dict[str, int], int]:
+        """Read Player Slot 0's CWarehouse stock (tons) and capacity from Island+0x7C48."""
+        assert self._pm is not None
+        try:
+            wh = self._pm.read_ulonglong(island_addr + 0x7C48)
+            if not (0x10000000000 <= wh <= 0x7FFFFFFFFFFF):
+                return {}, 0
+            cap = self._pm.read_int(wh + 0x424)
+            if cap < 0 or cap > 100000:
+                cap = 0
+            head = self._pm.read_ulonglong(wh + 0x3E8)
+            if not (0x10000000000 <= head <= 0x7FFFFFFFFFFF):
+                return {}, cap
+            root = self._pm.read_ulonglong(head + 0x08)
+            stock: Dict[str, int] = {}
+            stack = [root]
+            seen = set()
+            while stack and len(seen) < 128:
+                node = stack.pop()
+                if node == head or node in seen or not (0x10000000000 <= node <= 0x7FFFFFFFFFFF):
+                    continue
+                seen.add(node)
+                nb = self._pm.read_bytes(node, 0x28)
+                left, _parent, right = struct.unpack_from("<QQQ", nb, 0)
+                if nb[0x19]:  # MSVC _Isnil sentinel
+                    continue
+                key, milli_tons = struct.unpack_from("<ii", nb, 0x1C)
+                gid = PRODUCT_ENUM_TO_GOOD_ID.get(key)
+                if gid is not None and milli_tons > 0:
+                    stock[gid] = stock.get(gid, 0) + (milli_tons // 1000)
+                stack.append(right)
+                stack.append(left)
+            return stock, cap
+        except Exception:
+            return {}, 0
 
     def _read_msvc_wstring(self, addr: int) -> str:
         """Read an MSVC 64-bit std::wstring (SSO <= 7 chars inline, else heap pointer)."""
@@ -224,6 +363,7 @@ class AnnoMemoryReader:
         f_fields = cfg["factory_fields"]
         off_bld_ptr = int(f_fields["building_ptr"], 16)
         off_guid = int(f_fields["building_guid"], 16)
+        off_bld_owner = int(f_fields.get("building_owner", "0x58"), 16)
         off_isl_ptr = int(f_fields["building_island_ptr"], 16)
         guid_to_good: Dict[int, str] = {
             int(k): v for k, v in cfg.get("building_guids", {}).items()
@@ -295,6 +435,9 @@ class AnnoMemoryReader:
                         p_addr = rbase + idx
                         try:
                             bld_addr = self._pm.read_ulonglong(p_addr + off_bld_ptr)
+                            if self._pm.read_int(bld_addr + off_bld_owner) != 0:
+                                pos = idx + 8
+                                continue
                             guid = self._pm.read_int(bld_addr + off_guid)
                             good_id = guid_to_good.get(guid)
                             if good_id is not None:
@@ -317,6 +460,9 @@ class AnnoMemoryReader:
                         fm_addr = rbase + idx
                         try:
                             bld_addr = self._pm.read_ulonglong(fm_addr + off_bld_ptr)
+                            if self._pm.read_int(bld_addr + off_bld_owner) != 0:
+                                pos = idx + 8
+                                continue
                             if bld_addr not in by_bld or by_bld[bld_addr][4] == "generic":
                                 guid = self._pm.read_int(bld_addr + off_guid)
                                 good_id = guid_to_good.get(guid)
@@ -344,6 +490,11 @@ class AnnoMemoryReader:
                         n_addr = rbase + idx
                         try:
                             bld_addr = self._pm.read_ulonglong(n_addr + 0x08)
+                            # Only bind human player's (slot 0) Warehouse/Kontor name so AI/NPC
+                            # Kontors never overwrite or leak onto shared islands.
+                            if self._pm.read_int(bld_addr + off_bld_owner) != 0:
+                                pos = idx + 8
+                                continue
                             isl_addr = self._pm.read_ulonglong(bld_addr + off_isl_ptr)
                             if 0x10000000000 <= isl_addr <= 0x7FFFFFFFFFFF:
                                 txt = self._read_msvc_wstring(n_addr + 0x10)
@@ -361,7 +512,14 @@ class AnnoMemoryReader:
         with self._cache_lock:
             self._cached_island_addrs = islands
             self._cached_factories = list(by_bld.values())
-            self._cached_name_comps = name_comps
+            if use_incremental:
+                merged_names = {
+                    k: v for k, v in self._cached_name_comps.items() if k in islands
+                }
+                merged_names.update(name_comps)
+                self._cached_name_comps = merged_names
+            else:
+                self._cached_name_comps = name_comps
             self._hot_regions = (new_hot | (hot & current_bases)) if use_incremental else new_hot
             self._known_regions = current_bases
             self._last_scan_time = now
@@ -531,6 +689,7 @@ class AnnoMemoryReader:
         pop_idx = 1
         prod_idx = 1
         uw_idx = 1
+        missing_names = False
         for addr in island_addrs:
             try:
                 owner_id = self._pm.read_int(addr + off_owner_id)
@@ -568,6 +727,9 @@ class AnnoMemoryReader:
                 except Exception:
                     real_name = ""
 
+            if not real_name:
+                missing_names = True
+
             if total_pop > 0:
                 base_label = real_name or f"Island #{pop_idx}"
                 name = f"{base_label} ({total_pop:,} pop.)"
@@ -579,6 +741,11 @@ class AnnoMemoryReader:
                 name = real_name or f"Prod. Island #{prod_idx}"
                 prod_idx += 1
 
+            isl_stock: Dict[str, int] = {}
+            isl_cap = 0
+            if target_addrs is None or addr in target_addrs:
+                isl_stock, isl_cap = self._read_island_stock(addr)
+
             islands.append(
                 IslandState(
                     island_id=f"0x{addr:X}",
@@ -587,21 +754,20 @@ class AnnoMemoryReader:
                     buildings=isl_buildings,
                     eco_balance=0,
                     is_underwater=is_underwater,
+                    stock=isl_stock,
+                    stock_capacity=isl_cap,
                 )
             )
 
-        # Sort cleanly into segregated groups:
-        # 1) Surface islands with population (largest first)
-        # 2) Surface production islands (most buildings first)
-        # 3) Underwater Plateaus (most buildings first)
-        islands.sort(
-            key=lambda isl: (
-                0 if not isl.is_underwater else 1,
-                0 if sum(isl.population.values()) > 0 else 1,
-                -sum(isl.population.values()),
-                -factory_counts_by_island.get(int(isl.island_id, 16), len(isl.buildings)),
-            )
+        # Pick default selected island as the largest populated surface island (or first island)
+        default_isl = max(
+            islands,
+            key=lambda isl: (0 if isl.is_underwater else 1, sum(isl.population.values()), len(isl.buildings)),
+            default=None,
         )
+
+        # Sort alphabetically, segregated: Surface Islands (A-Z) first, then Underwater Plateaus (A-Z)
+        islands.sort(key=lambda isl: (0 if not isl.is_underwater else 1, isl.name.lower()))
         # Auto-recover on save reload / switch: if cached island pointers all went stale
         # (0 active player islands found despite cached addresses), clear hot cache and
         # immediately launch a fast full rescan for the newly loaded save.
@@ -614,7 +780,16 @@ class AnnoMemoryReader:
                 self._known_regions.clear()
                 self._last_scan_time = 0.0
                 self._last_full_scan_time = 0.0
-            self._trigger_bg_rescan(incremental=False)
+            self._trigger_bg_rescan(incremental=False, fast=True)
+        elif (
+            missing_names
+            and (time.monotonic() - self._last_name_repair_time) >= 8.0
+            and not self._scan_in_progress
+        ):
+            # After save switch or settling a new island, NameComponents may live outside
+            # previously hot regions — trigger a fast full rescan to recover real names.
+            self._last_name_repair_time = time.monotonic()
+            self._trigger_bg_rescan(incremental=False, fast=True)
 
-        selected_id = islands[0].island_id if islands else None
+        selected_id = default_isl.island_id if default_isl else None
         return GameSnapshot(selected_island_id=selected_id, islands=islands, source="live")

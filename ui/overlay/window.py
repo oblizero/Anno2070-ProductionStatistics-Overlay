@@ -10,6 +10,7 @@ from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QGuiApplication
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QButtonGroup,
     QComboBox,
     QHBoxLayout,
     QHeaderView,
@@ -58,6 +59,7 @@ class OverlayWindow(QWidget):
         self.fallback_reader = fallback_reader
 
         self._mode = "island"  # "island" | "global"
+        self._zone_filter = "all"  # "surface" | "all" | "underwater"
         self._drag_pos: QPoint | None = None
         self._last_snapshot: GameSnapshot | None = None
         self._last_render_key: tuple | None = None
@@ -74,6 +76,7 @@ class OverlayWindow(QWidget):
             "Prod./min",
             "Cons./min",
             "Net/min",
+            "Stock",
             "Buildings",
         ]
 
@@ -169,6 +172,7 @@ class OverlayWindow(QWidget):
         close_btn = QPushButton("✕")
         close_btn.setObjectName("CloseButton")
         close_btn.setFixedSize(30, 30)
+        close_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         close_btn.clicked.connect(self.hide)
         header.addWidget(close_btn)
@@ -193,10 +197,55 @@ class OverlayWindow(QWidget):
         self.btn_global.setCheckable(True)
         self.btn_global.setChecked(False)
         self.btn_global.setFixedWidth(148)
+        self.btn_global.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_global.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_global.toggled.connect(self._on_global_toggled)
 
-        self.merge_group = QWidget(controls_frame)
+        island_col = QWidget(controls_frame)
+        island_col_layout = QVBoxLayout(island_col)
+        island_col_layout.setContentsMargins(0, 0, 0, 0)
+        island_col_layout.setSpacing(4)
+
+        # 3-way segmented zone filter directly above the island selectors
+        zone_bar = QWidget(island_col)
+        zone_bar.setObjectName("ZoneToggleBar")
+        zone_layout = QHBoxLayout(zone_bar)
+        zone_layout.setContentsMargins(2, 2, 2, 2)
+        zone_layout.setSpacing(2)
+
+        self.btn_zone_surface = QPushButton("Surface")
+        self.btn_zone_surface.setObjectName("ZoneBtnSurface")
+        self.btn_zone_all = QPushButton("All")
+        self.btn_zone_all.setObjectName("ZoneBtnAll")
+        self.btn_zone_underwater = QPushButton("Underwater")
+        self.btn_zone_underwater.setObjectName("ZoneBtnUnderwater")
+
+        self.zone_btn_group = QButtonGroup(self)
+        self.zone_btn_group.setExclusive(True)
+        for btn, mode_key, tip in (
+            (self.btn_zone_surface, "surface", "Show Surface Islands only"),
+            (self.btn_zone_all, "all", "Show all islands (Surface A–Z, then Underwater A–Z)"),
+            (self.btn_zone_underwater, "underwater", "Show Deep Ocean Underwater Plateaus only"),
+        ):
+            btn.setCheckable(True)
+            btn.setFixedHeight(22)
+            btn.setFixedWidth(92)
+            btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setToolTip(tip)
+            btn.setProperty("zoneKey", mode_key)
+            self.zone_btn_group.addButton(btn)
+            zone_layout.addWidget(btn)
+        self.btn_zone_all.setChecked(True)
+        self.zone_btn_group.buttonClicked.connect(self._on_zone_filter_clicked)
+
+        zone_row = QHBoxLayout()
+        zone_row.setContentsMargins(4, 0, 4, 0)
+        zone_row.addWidget(zone_bar)
+        zone_row.addStretch()
+        island_col_layout.addLayout(zone_row)
+
+        self.merge_group = QWidget(island_col)
         self.merge_group.setObjectName("MergeGroup")
         self.merge_group.setProperty("merged", "false")
         merge_layout = QHBoxLayout(self.merge_group)
@@ -208,6 +257,7 @@ class OverlayWindow(QWidget):
         self.island_combo.setProperty("merged", "false")
         self.island_combo.setMinimumWidth(180)
         self.island_combo.setIconSize(QSize(22, 22))
+        self.island_combo.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.island_combo.currentIndexChanged.connect(self._on_island_changed)
 
         self.btn_merge = QPushButton("+ Merge")
@@ -215,6 +265,7 @@ class OverlayWindow(QWidget):
         self.btn_merge.setCheckable(True)
         self.btn_merge.setChecked(False)
         self.btn_merge.setFixedWidth(96)
+        self.btn_merge.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_merge.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_merge.setToolTip(
             "Merge two islands into a single combined production & consumption report\n"
@@ -227,41 +278,50 @@ class OverlayWindow(QWidget):
         self.island_combo_2.setProperty("merged", "false")
         self.island_combo_2.setMinimumWidth(180)
         self.island_combo_2.setIconSize(QSize(22, 22))
+        self.island_combo_2.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.island_combo_2.setToolTip("Secondary island to combine when Merge is active.")
         self.island_combo_2.currentIndexChanged.connect(self._on_island_2_changed)
 
         merge_layout.addWidget(self.island_combo, 1)
         merge_layout.addWidget(self.btn_merge)
         merge_layout.addWidget(self.island_combo_2, 1)
+        island_col_layout.addWidget(self.merge_group)
 
         self.tier_combo = QComboBox()
+        self.tier_combo.setObjectName("TierCombo")
+        self.tier_combo.setProperty("filtered", "false")
         self.tier_combo.setMinimumWidth(185)
+        self.tier_combo.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.tier_combo.addItem("All Resources", 0)
         self.tier_combo.addItem("Tier 1 (Workers / Assist.)", 1)
         self.tier_combo.addItem("Tier 2 (Employees / Res.)", 2)
         self.tier_combo.addItem("Tier 3 (Engineers / Geniuses)", 3)
         self.tier_combo.addItem("Tier 4 (Executives)", 4)
         self.tier_combo.addItem("Construction / Industry / Raw", -1)
-        self.tier_combo.currentIndexChanged.connect(self._render_table)
+        self.tier_combo.currentIndexChanged.connect(self._on_filter_changed)
 
         self.search_input = QLineEdit()
+        self.search_input.setObjectName("SearchInput")
+        self.search_input.setProperty("filtered", "false")
         self.search_input.setPlaceholderText("Filter resource...")
         self.search_input.setClearButtonEnabled(True)
-        self.search_input.textChanged.connect(self._render_table)
+        self.search_input.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.search_input.textChanged.connect(self._on_filter_changed)
 
-        controls.addWidget(self.btn_global)
-        controls.addWidget(self.merge_group, 2)
-        controls.addWidget(self.tier_combo, 1)
-        controls.addWidget(self.search_input, 1)
+        controls.addWidget(self.btn_global, 0, Qt.AlignmentFlag.AlignBottom)
+        controls.addWidget(island_col, 2)
+        controls.addWidget(self.tier_combo, 1, Qt.AlignmentFlag.AlignBottom)
+        controls.addWidget(self.search_input, 1, Qt.AlignmentFlag.AlignBottom)
         body.addWidget(controls_frame)
 
         # Table
-        self.table = QTableWidget(0, 6)
+        self.table = QTableWidget(0, 7)
         self.table.setHorizontalHeaderLabels(self._base_headers)
         self.table.verticalHeader().setVisible(False)
         self.table.verticalHeader().setDefaultSectionSize(60)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.table.setShowGrid(False)
         self.table.setIconSize(QSize(42, 42))
         self.table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
@@ -274,13 +334,14 @@ class OverlayWindow(QWidget):
         hdr.sectionDoubleClicked.connect(self._on_header_clicked)
         hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        for col in (2, 3, 4, 5):
+        for col in (2, 3, 4, 5, 6):
             hdr.setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed)
         self.table.setColumnWidth(0, 290)
-        self.table.setColumnWidth(2, 130)
-        self.table.setColumnWidth(3, 130)
-        self.table.setColumnWidth(4, 130)
-        self.table.setColumnWidth(5, 115)
+        self.table.setColumnWidth(2, 125)
+        self.table.setColumnWidth(3, 125)
+        self.table.setColumnWidth(4, 125)
+        self.table.setColumnWidth(5, 130)
+        self.table.setColumnWidth(6, 115)
         self._update_header_arrows()
         body.addWidget(self.table, 1)
 
@@ -437,6 +498,40 @@ class OverlayWindow(QWidget):
                 border-color: rgba(56, 189, 248, 25);
                 background-color: rgba(9, 18, 30, 140);
             }
+            #ZoneToggleBar {
+                background-color: rgba(8, 18, 32, 210);
+                border: 1px solid rgba(56, 189, 248, 65);
+                border-radius: 6px;
+            }
+            #ZoneBtnSurface, #ZoneBtnAll, #ZoneBtnUnderwater {
+                background: transparent;
+                color: #94a3b8;
+                border: 1px solid transparent;
+                border-radius: 4px;
+                padding: 1px 6px;
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.5px;
+            }
+            #ZoneBtnSurface:hover, #ZoneBtnAll:hover, #ZoneBtnUnderwater:hover {
+                color: #e2e8f0;
+                background: rgba(56, 189, 248, 28);
+            }
+            #ZoneBtnSurface:checked {
+                background: rgba(22, 163, 74, 175);
+                color: #ecfdf5;
+                border: 1px solid #4ade80;
+            }
+            #ZoneBtnAll:checked {
+                background: rgba(14, 116, 144, 195);
+                color: #f0f9ff;
+                border: 1px solid #38bdf8;
+            }
+            #ZoneBtnUnderwater:checked {
+                background: rgba(37, 99, 235, 175);
+                color: #e0f2fe;
+                border: 1px solid #60a5fa;
+            }
             #MergeGroup {
                 background-color: transparent;
                 border: 1.5px solid transparent;
@@ -477,6 +572,17 @@ class OverlayWindow(QWidget):
                 );
                 color: #ffffff;
                 border: 1.5px solid #6ee7b7;
+            }
+            #TierCombo[filtered="false"], #SearchInput[filtered="false"] {
+                border: 1.5px solid rgba(56, 189, 248, 75);
+            }
+            #TierCombo[filtered="true"], #SearchInput[filtered="true"] {
+                color: #fef3c7;
+                border: 1.5px solid #f59e0b;
+                background-color: rgba(120, 53, 15, 175);
+            }
+            #TierCombo[filtered="true"]:hover, #SearchInput[filtered="true"]:focus {
+                border-color: #fbbf24;
             }
             QToolTip {
                 background-color: #0b1829;
@@ -594,6 +700,85 @@ class OverlayWindow(QWidget):
         if self.live_reader is not None and self.isVisible() and self._mode == "island":
             self.refresh_data()
 
+    def _on_zone_filter_clicked(self, button: QPushButton) -> None:
+        key = str(button.property("zoneKey") or "all")
+        if key == self._zone_filter:
+            return
+        self._zone_filter = key
+        self._sync_island_combos()
+        self._render_table()
+        if self.live_reader is not None and self.isVisible():
+            self.refresh_data()
+
+    def _filtered_snapshot_islands(self) -> list:
+        if not self._last_snapshot:
+            return []
+        islands = list(self._last_snapshot.islands)
+        if self._zone_filter == "surface":
+            islands = [i for i in islands if not i.is_underwater]
+        elif self._zone_filter == "underwater":
+            islands = [i for i in islands if i.is_underwater]
+        islands.sort(key=lambda isl: (0 if not isl.is_underwater else 1, isl.name.lower()))
+        return islands
+
+    def _sync_island_combos(self) -> None:
+        if not self._last_snapshot:
+            return
+        visible_islands = self._filtered_snapshot_islands()
+        new_islands = [(isl.island_id, isl.name, isl.is_underwater) for isl in visible_islands]
+        old_islands = [
+            (self.island_combo.itemData(i), self.island_combo.itemText(i))
+            for i in range(self.island_combo.count())
+        ]
+        if [(i, n) for i, n, _ in new_islands] != old_islands:
+            current_id_1 = self.island_combo.currentData()
+            current_id_2 = self.island_combo_2.currentData()
+            # Populate primary island selector first
+            self.island_combo.blockSignals(True)
+            self.island_combo.clear()
+            for isl_id, isl_name, is_uw in new_islands:
+                self.island_combo.addItem(get_island_zone_icon(is_uw), isl_name, isl_id)
+            target_id_1 = current_id_1 or self._last_snapshot.selected_island_id
+            idx1 = self.island_combo.findData(target_id_1) if target_id_1 else -1
+            if idx1 >= 0:
+                self.island_combo.setCurrentIndex(idx1)
+            elif self.island_combo.count() > 0:
+                self.island_combo.setCurrentIndex(0)
+            self.island_combo.blockSignals(False)
+
+            # Populate secondary merge selector, defaulting to a different island than primary
+            chosen_id_1 = self.island_combo.currentData()
+            self.island_combo_2.blockSignals(True)
+            self.island_combo_2.clear()
+            for isl_id, isl_name, is_uw in new_islands:
+                self.island_combo_2.addItem(get_island_zone_icon(is_uw), isl_name, isl_id)
+            idx2 = self.island_combo_2.findData(current_id_2) if current_id_2 else -1
+            if idx2 >= 0:
+                self.island_combo_2.setCurrentIndex(idx2)
+            elif self.island_combo_2.count() > 1:
+                alt = next(
+                    (i for i in range(self.island_combo_2.count()) if self.island_combo_2.itemData(i) != chosen_id_1),
+                    0,
+                )
+                self.island_combo_2.setCurrentIndex(alt)
+            elif self.island_combo_2.count() > 0:
+                self.island_combo_2.setCurrentIndex(0)
+            self.island_combo_2.blockSignals(False)
+
+    def _on_filter_changed(self) -> None:
+        tier_active = bool(self.tier_combo.currentData())
+        search_active = bool(self.search_input.text().strip())
+        for widget, active in (
+            (self.tier_combo, tier_active),
+            (self.search_input, search_active),
+        ):
+            state = "true" if active else "false"
+            if widget.property("filtered") != state:
+                widget.setProperty("filtered", state)
+                widget.style().unpolish(widget)
+                widget.style().polish(widget)
+        self._render_table()
+
     def _toggle_good_expanded(self, good_id: str) -> None:
         if good_id in self._expanded_goods:
             self._expanded_goods.remove(good_id)
@@ -647,7 +832,7 @@ class OverlayWindow(QWidget):
             )
 
     def _on_header_clicked(self, col: int) -> None:
-        if col not in (0, 2, 3, 4, 5):
+        if col not in (0, 2, 3, 4, 5, 6):
             return
         if self._sort_col != col:
             self._sort_col = col
@@ -665,7 +850,7 @@ class OverlayWindow(QWidget):
             if idx == self._sort_col:
                 arrow = "▼" if self._sort_desc else "▲"
                 labels.append(f"{text} {arrow}")
-            elif idx in (0, 2, 3, 4, 5):
+            elif idx in (0, 2, 3, 4, 5, 6):
                 # Reserve space for the arrow so header text never shifts
                 labels.append(f"{text} \u2003")
             else:
@@ -702,6 +887,8 @@ class OverlayWindow(QWidget):
             else self.fallback_reader
         )
         if reader is None:
+            if self.live_reader is not None and getattr(self.live_reader, "unsupported_reason", None):
+                return GameSnapshot(selected_island_id=None, islands=[], source="unsupported")
             return GameSnapshot(selected_island_id=None, islands=[], source="waiting")
         try:
             if target_island_ids is not None and hasattr(reader, "read_snapshot"):
@@ -741,6 +928,8 @@ class OverlayWindow(QWidget):
             badge_text = "NO SAVE LOADED"
         elif snapshot.source == "mock":
             badge_text = "TEST MODE"
+        elif snapshot.source == "unsupported":
+            badge_text = "UNSUPPORTED"
         else:
             badge_text = "WAITING GAME"
 
@@ -759,35 +948,20 @@ class OverlayWindow(QWidget):
                     "ANNO 2070 DETECTED  —  NO ACTIVE SAVE\n\n"
                     "Load a game or start a match to display live production & consumption telemetry."
                 )
+            elif snapshot.source == "unsupported":
+                reason = getattr(
+                    self.live_reader,
+                    "unsupported_reason",
+                    "Unsupported Anno5.exe build — official 64-bit version required.",
+                )
+                self.empty_state_label.setText(f"UNSUPPORTED GAME BUILD\n\n{reason}")
             else:
                 self.empty_state_label.setText(
                     "WAITING FOR ANNO 2070 (Anno5.exe)\n\n"
                     "Launch the game and load a save to display live production & consumption telemetry."
                 )
 
-        new_islands = [(isl.island_id, isl.name, isl.is_underwater) for isl in snapshot.islands]
-        old_islands = [
-            (self.island_combo.itemData(i), self.island_combo.itemText(i))
-            for i in range(self.island_combo.count())
-        ]
-        if [(i, n) for i, n, _ in new_islands] != old_islands:
-            current_id_1 = self.island_combo.currentData()
-            current_id_2 = self.island_combo_2.currentData()
-            for combo, prev_id, fallback_idx in (
-                (self.island_combo, current_id_1, 0),
-                (self.island_combo_2, current_id_2, 1 if len(new_islands) > 1 else 0),
-            ):
-                combo.blockSignals(True)
-                combo.clear()
-                for isl_id, isl_name, is_uw in new_islands:
-                    combo.addItem(get_island_zone_icon(is_uw), isl_name, isl_id)
-                target_id = prev_id or (snapshot.selected_island_id if combo is self.island_combo else None)
-                idx = combo.findData(target_id) if target_id else -1
-                if idx >= 0:
-                    combo.setCurrentIndex(idx)
-                elif combo.count() > fallback_idx:
-                    combo.setCurrentIndex(fallback_idx)
-                combo.blockSignals(False)
+        self._sync_island_combos()
 
         self.footer_right.setText(f"UPDATED: {datetime.now().strftime('%H:%M:%S')}")
         self._render_table()
@@ -798,18 +972,24 @@ class OverlayWindow(QWidget):
 
         is_live = self._last_snapshot.source == "live"
         apply_eco = not is_live
+        visible_islands = self._filtered_snapshot_islands()
 
         balances: List[GoodBalance] = []
         if self._mode == "global":
+            scoped_snap = GameSnapshot(
+                selected_island_id=None,
+                islands=visible_islands,
+                source=self._last_snapshot.source,
+            )
             balances = calculate_global_balance(
-                self._last_snapshot, self.db, apply_eco_modifier=apply_eco
+                scoped_snap, self.db, apply_eco_modifier=apply_eco
             )
         elif self.btn_merge.isChecked():
-            id1 = self.island_combo.currentData() or self._last_snapshot.selected_island_id
+            id1 = self.island_combo.currentData()
             id2 = self.island_combo_2.currentData()
             selected_ids = {x for x in (id1, id2) if x}
             merged_islands = [
-                i for i in self._last_snapshot.islands if i.island_id in selected_ids
+                i for i in visible_islands if i.island_id in selected_ids
             ]
             if merged_islands:
                 merged_snap = GameSnapshot(
@@ -821,10 +1001,10 @@ class OverlayWindow(QWidget):
                     merged_snap, self.db, apply_eco_modifier=apply_eco
                 )
         else:
-            sel_id = self.island_combo.currentData() or self._last_snapshot.selected_island_id
+            sel_id = self.island_combo.currentData()
             island = next(
-                (i for i in self._last_snapshot.islands if i.island_id == sel_id),
-                self._last_snapshot.islands[0] if self._last_snapshot.islands else None,
+                (i for i in visible_islands if i.island_id == sel_id),
+                visible_islands[0] if visible_islands else None,
             )
             if island:
                 balances = calculate_island_balance(
@@ -855,7 +1035,8 @@ class OverlayWindow(QWidget):
                 2: lambda b: b.production_per_min,
                 3: lambda b: b.consumption_per_min,
                 4: lambda b: b.net_per_min,
-                5: lambda b: b.active_buildings,
+                5: lambda b: b.stock,
+                6: lambda b: b.active_buildings,
             }
             balances.sort(key=key_map[self._sort_col], reverse=self._sort_desc)
 
@@ -865,6 +1046,8 @@ class OverlayWindow(QWidget):
                 b.production_per_min,
                 b.consumption_per_min,
                 b.net_per_min,
+                b.stock,
+                b.stock_capacity,
                 b.active_buildings,
                 b.good_id in self._expanded_goods,
                 b.producers if b.good_id in self._expanded_goods else (),
@@ -879,6 +1062,16 @@ class OverlayWindow(QWidget):
         row_ids = tuple(b.good_id for b in balances)
         bold_font = QFont("Bahnschrift", 13, QFont.Weight.Bold)
         has_expanded = any(b.good_id in self._expanded_goods for b in balances)
+
+        def _stock_text_and_color(it: GoodBalance) -> tuple[str, QColor]:
+            if it.stock_capacity <= 0:
+                return "—", QColor("#64748b")
+            txt = f"{it.stock} / {it.stock_capacity}"
+            if it.stock >= it.stock_capacity:
+                return txt, QColor("#38bdf8")
+            if it.stock == 0 and it.consumption_per_min > 0:
+                return txt, QColor("#f87171")
+            return txt, QColor("#e2e8f0")
 
         # Fast in-place update when no rows are expanded and row order is unchanged
         if (
@@ -898,7 +1091,11 @@ class OverlayWindow(QWidget):
                 net_item.setForeground(
                     QColor("#4ade80") if item.net_per_min >= 0 else QColor("#f87171")
                 )
-                self.table.item(row, 5).setText(str(item.active_buildings))
+                stk_txt, stk_col = _stock_text_and_color(item)
+                stk_item = self.table.item(row, 5)
+                stk_item.setText(stk_txt)
+                stk_item.setForeground(stk_col)
+                self.table.item(row, 6).setText(str(item.active_buildings))
             return
 
         self._last_row_ids = None if has_expanded else row_ids
@@ -937,9 +1134,11 @@ class OverlayWindow(QWidget):
             cons_item = QTableWidgetItem(f"{item.consumption_per_min:.2f}")
             sign = "+" if item.net_per_min > 0 else ""
             net_item = QTableWidgetItem(f"{sign}{item.net_per_min:.2f}")
+            stk_txt, stk_col = _stock_text_and_color(item)
+            stk_item = QTableWidgetItem(stk_txt)
             bld_item = QTableWidgetItem(str(item.active_buildings))
 
-            for col_item in (prod_item, cons_item, net_item, bld_item):
+            for col_item in (prod_item, cons_item, net_item, stk_item, bld_item):
                 col_item.setTextAlignment(
                     Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
                 )
@@ -948,6 +1147,7 @@ class OverlayWindow(QWidget):
             net_item.setForeground(
                 QColor("#4ade80") if item.net_per_min >= 0 else QColor("#f87171")
             )
+            stk_item.setForeground(stk_col)
 
             self.table.setRowHeight(row, 60)
             self.table.setCellWidget(row, 0, badge)
@@ -955,7 +1155,8 @@ class OverlayWindow(QWidget):
             self.table.setItem(row, 2, prod_item)
             self.table.setItem(row, 3, cons_item)
             self.table.setItem(row, 4, net_item)
-            self.table.setItem(row, 5, bld_item)
+            self.table.setItem(row, 5, stk_item)
+            self.table.setItem(row, 6, bld_item)
             row += 1
 
             if is_expanded:
@@ -963,7 +1164,7 @@ class OverlayWindow(QWidget):
                     producers=item.producers,
                     consumers=item.consumers,
                 )
-                self.table.setSpan(row, 0, 1, 6)
+                self.table.setSpan(row, 0, 1, 7)
                 self.table.setCellWidget(row, 0, detail)
                 self.table.setRowHeight(row, detail.preferred_height())
                 row += 1

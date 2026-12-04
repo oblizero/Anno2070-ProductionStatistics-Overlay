@@ -28,3 +28,20 @@ def test_memory_reader_uncalibrated_returns_unavailable(tmp_path) -> None:
     uncal.write_text('{"calibrated": false}', encoding="utf-8")
     reader = AnnoMemoryReader(offsets_path=uncal)
     assert reader.is_available() is False
+
+
+def test_single_instance_mutex_blocks_second_launch() -> None:
+    from main import acquire_single_instance_mutex, release_single_instance_mutex
+
+    test_name = "Local\\Anno2070Overlay_UnitTest_SingleInstance"
+    h1 = acquire_single_instance_mutex(test_name)
+    assert h1 is not None
+    try:
+        h2 = acquire_single_instance_mutex(test_name)
+        assert h2 is None
+    finally:
+        release_single_instance_mutex(h1)
+
+    h3 = acquire_single_instance_mutex(test_name)
+    assert h3 is not None
+    release_single_instance_mutex(h3)
