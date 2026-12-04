@@ -37,7 +37,7 @@ An unofficial, **100% read-only**, real-time HUD overlay for **Anno 2070 + Deep 
 
 - **Vanilla & A.R.R.C. 2170 Ready:** Automatically adapts to Vanilla or A.R.R.C. 2170 with zero setup.
 
-- **Quick Filters & HUD Controls:** Tier filter, instant search bar, sortable columns, **`Ctrl + Q`** toggle hotkey.
+- **Quick Filters & HUD Controls:** Tier filter, instant search bar, sortable columns, and customizable toggle hotkey.
 
 ---
 
