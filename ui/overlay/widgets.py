@@ -6,7 +6,7 @@ from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
-from core.calculator.engine import BreakdownEntry
+from core.calculator.engine import BreakdownEntry, format_stock_eta
 
 _CATEGORY_ACCENT = {
     "Food": "#34d399",
@@ -31,6 +31,7 @@ class ProductBadgeWidget(QWidget):
         label: str,
         category: str = "",
         active_buildings: int = 0,
+        total_buildings: int = 0,
         expanded: bool = False,
         parent: QWidget | None = None,
     ) -> None:
@@ -63,13 +64,21 @@ class ProductBadgeWidget(QWidget):
         outer.addWidget(card)
 
         layout = QHBoxLayout(card)
-        layout.setContentsMargins(8, 3, 10, 3)
-        layout.setSpacing(10)
+        layout.setContentsMargins(8, 3, 8, 3)
+        layout.setSpacing(8)
 
         icon_lbl = QLabel(card)
-        icon_lbl.setPixmap(icon.pixmap(42, 42))
-        icon_lbl.setFixedSize(42, 42)
+        icon_lbl.setPixmap(icon.pixmap(40, 40))
+        icon_lbl.setFixedSize(40, 40)
         icon_lbl.setStyleSheet("background: transparent; border: none;")
+
+        # Inline building count pill directly between resource icon and resource name
+        self._count_lbl = QLabel(card)
+        self._count_lbl.setFont(QFont("Bahnschrift", 11, QFont.Weight.Bold))
+        self._count_lbl.setFixedWidth(40)
+        self._count_lbl.setFixedHeight(24)
+        self._count_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.set_counts(active_buildings, total_buildings or active_buildings)
 
         text_box = QVBoxLayout()
         text_box.setContentsMargins(0, 0, 0, 0)
@@ -78,19 +87,12 @@ class ProductBadgeWidget(QWidget):
         name_lbl = QLabel(label, card)
         name_lbl.setFont(QFont("Bahnschrift", 13, QFont.Weight.DemiBold))
         name_lbl.setStyleSheet(
-            "color: #f8fafc; background: transparent; border: none; letter-spacing: 0.4px;"
+            "color: #f8fafc; background: transparent; border: none; letter-spacing: 0.3px;"
         )
         text_box.addWidget(name_lbl)
 
-        sub_parts = []
         if category:
-            sub_parts.append(category.upper())
-        if active_buildings > 0:
-            sub_parts.append(
-                f"{active_buildings} Building" if active_buildings == 1 else f"{active_buildings} Buildings"
-            )
-        if sub_parts:
-            cat_lbl = QLabel("  •  ".join(sub_parts), card)
+            cat_lbl = QLabel(category.upper(), card)
             cat_lbl.setFont(QFont("Bahnschrift", 8, QFont.Weight.Normal))
             cat_lbl.setStyleSheet(
                 f"color: {accent}; background: transparent; border: none; letter-spacing: 0.9px;"
@@ -106,14 +108,103 @@ class ProductBadgeWidget(QWidget):
         chevron.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         layout.addWidget(icon_lbl)
+        layout.addWidget(self._count_lbl)
         layout.addLayout(text_box)
         layout.addStretch()
         layout.addWidget(chevron)
+
+    def set_counts(self, active_buildings: int, total_buildings: int) -> None:
+        tot = max(active_buildings, total_buildings)
+        if tot <= 0:
+            self._count_lbl.setText("—")
+            self._count_lbl.setStyleSheet(
+                "color: #475569; background: rgba(15, 23, 42, 95); "
+                "border: 1px solid rgba(71, 85, 105, 65); border-radius: 4px;"
+            )
+            self._count_lbl.setToolTip("No production buildings on selected scope.")
+        elif active_buildings < tot:
+            self._count_lbl.setText(f"{active_buildings}/{tot}")
+            self._count_lbl.setStyleSheet(
+                "color: #fbbf24; background: rgba(120, 53, 15, 165); "
+                "border: 1px solid rgba(245, 158, 11, 180); border-radius: 4px;"
+            )
+            paused = tot - active_buildings
+            self._count_lbl.setToolTip(f"{active_buildings} active / {tot} total ({paused} paused).")
+        else:
+            self._count_lbl.setText(str(active_buildings))
+            self._count_lbl.setStyleSheet(
+                "color: #7dd3fc; background: rgba(12, 46, 74, 175); "
+                "border: 1px solid rgba(56, 189, 248, 110); border-radius: 4px;"
+            )
+            self._count_lbl.setToolTip(f"{active_buildings} active buildings.")
 
     def mousePressEvent(self, event) -> None:  # type: ignore[override]
         if event.button() == Qt.MouseButton.LeftButton:
             self.clicked.emit()
             event.accept()
+
+
+class StockCellWidget(QWidget):
+    """Compact two-line stock readout: 'X / Y' on top and ETA ('~14m left' / 'Full ~8m') below."""
+
+    def __init__(
+        self,
+        stock: int,
+        capacity: int,
+        net_per_min: float,
+        consumption_per_min: float,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(6, 6, 12, 6)
+        layout.setSpacing(1)
+        layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+
+        self._main_lbl = QLabel(self)
+        self._main_lbl.setFont(QFont("Bahnschrift", 12, QFont.Weight.DemiBold))
+        self._main_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+        self._eta_lbl = QLabel(self)
+        self._eta_lbl.setFont(QFont("Bahnschrift", 9, QFont.Weight.Normal))
+        self._eta_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+        layout.addWidget(self._main_lbl)
+        layout.addWidget(self._eta_lbl)
+        self.set_values(stock, capacity, net_per_min, consumption_per_min)
+
+    def set_values(
+        self,
+        stock: int,
+        capacity: int,
+        net_per_min: float,
+        consumption_per_min: float,
+    ) -> None:
+        if capacity <= 0:
+            self._main_lbl.setText("—")
+            self._main_lbl.setStyleSheet("color: #64748b; background: transparent; border: none;")
+            self._eta_lbl.setText("")
+            self._eta_lbl.setVisible(False)
+            return
+
+        self._main_lbl.setText(f"{stock} / {capacity}")
+        if stock >= capacity:
+            main_col = "#38bdf8"
+        elif stock == 0 and consumption_per_min > 0:
+            main_col = "#f87171"
+        else:
+            main_col = "#e2e8f0"
+        self._main_lbl.setStyleSheet(f"color: {main_col}; background: transparent; border: none;")
+
+        eta_txt, eta_col = format_stock_eta(stock, capacity, net_per_min)
+        if eta_txt:
+            self._eta_lbl.setText(eta_txt)
+            self._eta_lbl.setStyleSheet(f"color: {eta_col}; background: transparent; border: none;")
+            self._eta_lbl.setVisible(True)
+        else:
+            self._eta_lbl.setText("")
+            self._eta_lbl.setVisible(False)
 
 
 class DetailBreakdownWidget(QWidget):

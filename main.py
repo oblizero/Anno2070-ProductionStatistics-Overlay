@@ -9,12 +9,13 @@ import threading
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
-from core.config import load_config
+from core.config import load_config, save_config
 from core.data.icon_extractor import ensure_icons_extracted
 from core.data.loader import load_database
 from core.reader.memory_reader import AnnoMemoryReader
 from ui.overlay.hotkey import WinHotkeyFilter
 from ui.overlay.icons import clear_icon_cache
+from ui.overlay.settings_dialog import SettingsDialog
 from ui.overlay.tray import OverlayTrayIcon, create_overlay_icon
 from ui.overlay.window import OverlayWindow
 
@@ -65,9 +66,6 @@ def main() -> int:
         fallback_reader=None,
     )
 
-    tray = OverlayTrayIcon(app=app, window=window, hotkey=config.hotkey)
-    tray.show()
-
     hotkey_filter = WinHotkeyFilter(hotkey_id=1, callback=window.toggle_visibility)
     if not hotkey_filter.register(config.hotkey):
         print(
@@ -77,6 +75,35 @@ def main() -> int:
         )
     else:
         app.installNativeEventFilter(hotkey_filter)
+
+    def _open_settings() -> None:
+        orig_cfg = window.config
+        orig_pos = window.pos()
+        dlg = SettingsDialog(orig_cfg, on_preview=window.apply_config)
+        if dlg.exec():
+            new_cfg = dlg.result_config()
+            if new_cfg is not None:
+                if new_cfg.hotkey != orig_cfg.hotkey:
+                    if not hotkey_filter.rebind(new_cfg.hotkey):
+                        # Keep previous hotkey if OS rejected the new one
+                        from dataclasses import replace
+
+                        new_cfg = replace(new_cfg, hotkey=orig_cfg.hotkey)
+                save_config(new_cfg)
+                window.apply_config(new_cfg)
+                tray.update_hotkey(new_cfg.hotkey)
+        else:
+            # Revert any live preview changes back to pre-dialog state
+            window.apply_config(orig_cfg)
+            window.move(orig_pos)
+
+    tray = OverlayTrayIcon(
+        app=app,
+        window=window,
+        hotkey=config.hotkey,
+        on_settings=_open_settings,
+    )
+    tray.show()
 
     window.show()
 

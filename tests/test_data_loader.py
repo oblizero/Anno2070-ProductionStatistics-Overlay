@@ -47,3 +47,18 @@ def test_icon_extractor_extracts_official_icons_on_demand(tmp_path: Path) -> Non
         assert (tmp_path / expected).exists()
     # Second run with only_missing=True is a 0-work no-op
     assert extract_icons_from_game(install_dir=game_dir, output_dir=tmp_path, only_missing=True) == 0
+
+
+def test_local_mod_sync_caches_and_loads_cleanly(tmp_path: Path) -> None:
+    from core.data.mod_sync import load_local_mod_overrides
+
+    cache_file = tmp_path / ".mod_cache.json"
+    ov = load_local_mod_overrides(cache_path=cache_file)
+    assert isinstance(ov.mod_name, str)
+    if find_anno_install_dir() is not None:
+        assert cache_file.exists()
+        assert len(ov.item_buffs) > 0
+        # Second call hits mtime/size cache cleanly
+        ov2 = load_local_mod_overrides(cache_path=cache_file)
+        assert ov2.mod_name == ov.mod_name
+        assert ov2.item_buffs == ov.item_buffs

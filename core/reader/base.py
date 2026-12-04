@@ -15,6 +15,10 @@ class BuildingInstance:
     productivity: float = 1.0  # 1.0 == 100%
     active: bool = True
     building_name: str = ""
+    # Optional per-building recipe overrides (used for mod-added buildings like A.R.R.C. 2170
+    # that have custom production rates or alternative raw-material inputs).
+    base_prod_per_min: float | None = None
+    inputs_per_min: Dict[str, float] | None = None
 
 
 @dataclass(frozen=True)

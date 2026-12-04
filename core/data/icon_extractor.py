@@ -18,7 +18,9 @@ from typing import Callable, Dict, Iterable, List, Optional
 
 from PIL import Image
 
-ICONS_DIR = Path(__file__).resolve().parent / "icons"
+from core.paths import extracted_icons_dir
+
+ICONS_DIR = extracted_icons_dir()
 
 # Official 46x46 slot indices in gui_icon_map_0.dds (IconFileID = 27, 22 cols/row)
 # Loaded from patch7.rda (Deep Ocean) with fallback to Data2.rda.

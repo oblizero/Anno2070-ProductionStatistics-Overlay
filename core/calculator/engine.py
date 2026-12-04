@@ -32,10 +32,42 @@ class GoodBalance:
     consumption_per_min: float
     net_per_min: float
     active_buildings: int
+    total_buildings: int = 0
     stock: int = 0
     stock_capacity: int = 0
     producers: Tuple[BreakdownEntry, ...] = ()
     consumers: Tuple[BreakdownEntry, ...] = ()
+
+
+def format_stock_eta(stock: int, capacity: int, net_per_min: float) -> Tuple[str, str]:
+    """Return (short_eta_text, hex_color) estimating time until stock empties or fills."""
+    if capacity <= 0:
+        return "", "#64748b"
+    if net_per_min < -0.005:
+        if stock <= 0:
+            return "EMPTY", "#f87171"
+        mins = stock / abs(net_per_min)
+        if mins < 1.0:
+            return "<1m left", "#f87171"
+        if mins < 60.0:
+            return f"~{int(round(mins))}m left", "#f87171" if mins < 10.0 else "#fbbf24"
+        if mins < 600.0:
+            return f"~{mins / 60.0:.1f}h left", "#94a3b8"
+        return "~10h+ left", "#64748b"
+    if net_per_min > 0.005:
+        if stock >= capacity:
+            return "FULL", "#38bdf8"
+        mins = (capacity - stock) / net_per_min
+        if mins < 1.0:
+            return "Full <1m", "#38bdf8"
+        if mins < 60.0:
+            return f"Full ~{int(round(mins))}m", "#7dd3fc"
+        if mins < 600.0:
+            return f"Full ~{mins / 60.0:.1f}h", "#64748b"
+        return "Full ~10h+", "#64748b"
+    if stock >= capacity:
+        return "FULL", "#38bdf8"
+    return "", "#64748b"
 
 
 def eco_balance_multiplier(eco_balance: int) -> float:
@@ -77,14 +109,22 @@ def calculate_island_balance(
     # 2. Production & factory/power-plant input consumption (tracking both active & paused totals)
     eco_mult = eco_balance_multiplier(island.eco_balance) if apply_eco_modifier else 1.0
     for b in island.buildings:
-        if b.count <= 0 or b.good_id not in db.goods:
+        if b.count <= 0:
             continue
-        good = db.goods[b.good_id]
-        bld_label = b.building_name or good.building
-        mult = (b.productivity * (eco_mult if good.eco_sensitive else 1.0)) if b.active else 0.0
+        good = db.goods.get(b.good_id)
+        if good is None and not b.inputs_per_min:
+            continue
+        bld_label = b.building_name or (good.building if good is not None else b.good_id)
+        eco_sensitive = good.eco_sensitive if good is not None else False
+        mult = (b.productivity * (eco_mult if eco_sensitive else 1.0)) if b.active else 0.0
 
-        if good.base_production_per_min > 0:
-            output = b.count * good.base_production_per_min * mult if b.active else 0.0
+        base_prod = (
+            b.base_prod_per_min
+            if b.base_prod_per_min is not None
+            else (good.base_production_per_min if good is not None else 0.0)
+        )
+        if good is not None and base_prod > 0:
+            output = b.count * base_prod * mult if b.active else 0.0
             prod_totals[b.good_id] = prod_totals.get(b.good_id, 0.0) + output
             if b.active:
                 building_counts[b.good_id] = building_counts.get(b.good_id, 0) + b.count
@@ -102,7 +142,12 @@ def calculate_island_balance(
         # Item productivity boosts (> 100%) increase output count without increasing
         # raw-material input consumption (which stays capped at 100% base rate).
         input_mult = min(1.0, mult) if b.active else 0.0
-        for inp_id, inp_rate in good.inputs_per_min.items():
+        inputs_map = (
+            b.inputs_per_min
+            if b.inputs_per_min is not None
+            else (good.inputs_per_min if good is not None else {})
+        )
+        for inp_id, inp_rate in inputs_map.items():
             if inp_id in db.goods:
                 cons = b.count * inp_rate * input_mult if b.active else 0.0
                 cons_totals[inp_id] = cons_totals.get(inp_id, 0.0) + cons
@@ -234,6 +279,9 @@ def _build_balance_list(
         good = db.goods[good_id]
         prod = round(prod_totals.get(good_id, 0.0), 3)
         cons = round(cons_totals.get(good_id, 0.0), 3)
+        prod_entries = _to_entries(prod_groups.get(good_id, {}))
+        cons_entries = _to_entries(cons_groups.get(good_id, {}))
+        total_blds = sum(e.total_count or e.count for e in prod_entries)
         results.append(
             GoodBalance(
                 good_id=good_id,
@@ -244,10 +292,11 @@ def _build_balance_list(
                 consumption_per_min=cons,
                 net_per_min=round(prod - cons, 3),
                 active_buildings=building_counts.get(good_id, 0),
+                total_buildings=total_blds,
                 stock=stocks.get(good_id, 0),
                 stock_capacity=stock_capacity,
-                producers=_to_entries(prod_groups.get(good_id, {})),
-                consumers=_to_entries(cons_groups.get(good_id, {})),
+                producers=prod_entries,
+                consumers=cons_entries,
             )
         )
     # Sort:

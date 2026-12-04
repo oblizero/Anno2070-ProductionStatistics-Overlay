@@ -11,10 +11,11 @@ from ctypes import wintypes
 from pathlib import Path
 from typing import Dict, List, Tuple
 
+from core.paths import bundle_dir
 from core.reader.base import BuildingInstance, GameSnapshot, IslandState
 
-DEFAULT_OFFSETS_PATH = Path(__file__).resolve().parent / "offsets.json"
-DEFAULT_ITEM_BUFFS_PATH = Path(__file__).resolve().parent.parent / "data" / "item_buffs.json"
+DEFAULT_OFFSETS_PATH = bundle_dir() / "core" / "reader" / "offsets.json"
+DEFAULT_ITEM_BUFFS_PATH = bundle_dir() / "core" / "data" / "item_buffs.json"
 
 # Official Anno 2070 + Deep Ocean Product enum (patch8.rda -> datasets.xml -> DataSet 'Product')
 # Used as the key in CWarehouse+0x3E8 std::map<ProductEnum, int32_milli_tons>.
@@ -155,10 +156,11 @@ class AnnoMemoryReader:
         self._pm = None
         self._cfg: dict | None = None
         self._item_buffs: Dict[int, float] | None = None
+        self._mod_overrides = None
         self._cached_island_addrs: List[int] = []
-        # List of (comp_addr, bld_addr, island_addr, good_id, comp_kind, bld_name)
+        # List of (comp_addr, bld_addr, island_addr, good_id, comp_kind, bld_name, bld_guid)
         # comp_kind: "factory7" (0x16B2F48) | "farm7" (0x16B3070) | "generic" (0x17064E0)
-        self._cached_factories: List[Tuple[int, int, int, str, str, str]] = []
+        self._cached_factories: List[Tuple[int, int, int, str, str, str, int]] = []
         # Map island_addr -> name_component_addr
         self._cached_name_comps: Dict[int, int] = {}
         self._last_pid: int | None = None
@@ -191,17 +193,33 @@ class AnnoMemoryReader:
         elapsed = max(0.0, time.monotonic() - self._last_scan_time)
         return min(1.0, elapsed / max(1.0, self._scan_interval_sec))
 
+    def _get_mod_overrides(self):
+        if self._mod_overrides is None:
+            try:
+                from core.data.mod_sync import load_local_mod_overrides
+
+                self._mod_overrides = load_local_mod_overrides()
+            except Exception:
+                from core.data.mod_sync import ModOverrides
+
+                self._mod_overrides = ModOverrides()
+        return self._mod_overrides
+
     def _load_item_buffs(self) -> Dict[int, float]:
         if self._item_buffs is None:
+            buffs: Dict[int, float] = {}
             if self.item_buffs_path.exists():
                 raw = json.loads(self.item_buffs_path.read_text(encoding="utf-8"))
-                self._item_buffs = {
+                buffs = {
                     int(k): float(v["boost_pct"]) / 100.0
                     for k, v in raw.items()
                     if "boost_pct" in v
                 }
-            else:
-                self._item_buffs = {}
+            # Merge any extra productivity items/modules from local mod RDAs (e.g. A.R.R.C. 2170)
+            mod_buffs = self._get_mod_overrides().item_buffs
+            if mod_buffs:
+                buffs.update(mod_buffs)
+            self._item_buffs = buffs
         return self._item_buffs
 
     def _read_item_boost(self, bld_addr: int) -> float:
@@ -243,6 +261,25 @@ class AnnoMemoryReader:
             return False
         try:
             import pymem
+
+            if self._pm is not None:
+                # Verify the previously attached Anno5.exe process is still alive.
+                # Steam / Ubisoft Connect launches a short-lived bootstrapper Anno5.exe
+                # that exits and relaunches the real game process; without this check,
+                # pymem would stay bound to the dead handle forever.
+                exit_code = wintypes.DWORD(0)
+                alive = bool(
+                    ctypes.windll.kernel32.GetExitCodeProcess(
+                        wintypes.HANDLE(self._pm.process_handle), ctypes.byref(exit_code)
+                    )
+                    and exit_code.value == 259  # STILL_ACTIVE
+                )
+                if not alive:
+                    try:
+                        self._pm.close_process()
+                    except Exception:
+                        pass
+                    self._pm = None
 
             if self._pm is None:
                 self._pm = pymem.Pymem(self.process_name)
@@ -371,6 +408,11 @@ class AnnoMemoryReader:
         guid_to_name: Dict[int, str] = {
             int(k): v for k, v in cfg.get("building_names", {}).items()
         }
+        mod_ov = self._get_mod_overrides()
+        for g, gid in mod_ov.building_guids.items():
+            guid_to_good.setdefault(g, gid)
+        for g, bname in mod_ov.building_names.items():
+            guid_to_name.setdefault(g, bname)
 
         all_regions = list(_iter_rw_regions(self._pm.process_handle))
         current_bases = {rbase for rbase, _ in all_regions}
@@ -389,8 +431,8 @@ class AnnoMemoryReader:
             regions_to_scan = all_regions
 
         islands: List[int] = []
-        # Map bld_addr -> (comp_addr, bld_addr, island_addr, good_id, comp_kind, bld_name)
-        by_bld: Dict[int, Tuple[int, int, int, str, str, str]] = {}
+        # Map bld_addr -> (comp_addr, bld_addr, island_addr, good_id, comp_kind, bld_name, bld_guid)
+        by_bld: Dict[int, Tuple[int, int, int, str, str, str, int]] = {}
         name_comps: Dict[int, int] = {}
         new_hot: set[int] = set()
 
@@ -443,7 +485,7 @@ class AnnoMemoryReader:
                             if good_id is not None:
                                 isl_addr = self._pm.read_ulonglong(bld_addr + off_isl_ptr)
                                 bld_name = guid_to_name.get(guid, "")
-                                by_bld[bld_addr] = (p_addr, bld_addr, isl_addr, good_id, "factory7", bld_name)
+                                by_bld[bld_addr] = (p_addr, bld_addr, isl_addr, good_id, "factory7", bld_name, guid)
                                 hit_in_region = True
                         except Exception:
                             pass
@@ -469,7 +511,7 @@ class AnnoMemoryReader:
                                 if good_id is not None:
                                     isl_addr = self._pm.read_ulonglong(bld_addr + off_isl_ptr)
                                     bld_name = guid_to_name.get(guid, "")
-                                    by_bld[bld_addr] = (fm_addr, bld_addr, isl_addr, good_id, "farm7", bld_name)
+                                    by_bld[bld_addr] = (fm_addr, bld_addr, isl_addr, good_id, "farm7", bld_name, guid)
                                     hit_in_region = True
                         except Exception:
                             pass
@@ -634,12 +676,13 @@ class AnnoMemoryReader:
 
         # 2. Count factories per island (cheap) and poll live stats only for in-scope islands
         factory_counts_by_island: Dict[int, int] = {}
-        for _, _, isl_addr, _, _, _ in factories:
+        for _, _, isl_addr, _, _, _, _ in factories:
             factory_counts_by_island[isl_addr] = factory_counts_by_island.get(isl_addr, 0) + 1
 
+        mod_recipes = self._get_mod_overrides().building_recipes
         buildings_by_island: Dict[int, List[BuildingInstance]] = {}
         polled = 0
-        for comp_addr, bld_addr, isl_addr, good_id, comp_kind, bld_name in factories:
+        for comp_addr, bld_addr, isl_addr, good_id, comp_kind, bld_name, bld_guid in factories:
             if target_addrs is not None and isl_addr not in target_addrs:
                 continue
             polled += 1
@@ -648,20 +691,26 @@ class AnnoMemoryReader:
             try:
                 if comp_kind == "factory7":
                     # Factory7 (0x16B2F48):
-                    # +0x1C = paused byte (1 = player paused), +0x60 = base ticks, +0x68 = effective ticks
+                    # +0x1C = paused byte (1 = player paused), +0x60 = base ticks, +0x68 = effective ticks.
+                    # Keep is_active tied strictly to the player's pause switch (+0x1C == 0) so
+                    # clogged/full factories (eff_ticks == 0 while unpaused) are NOT counted as paused.
                     is_paused = self._pm.read_bytes(comp_addr + 0x1C, 1)[0] != 0
                     base_ticks = self._pm.read_int(comp_addr + 0x60)
                     eff_ticks = self._pm.read_int(comp_addr + 0x68)
-                    is_active = (not is_paused) and base_ticks > 0 and eff_ticks > 0
-                    base_prod = (eff_ticks / base_ticks) if is_active else 0.0
+                    is_active = not is_paused
+                    base_prod = (
+                        (eff_ticks / base_ticks)
+                        if (is_active and base_ticks > 0 and eff_ticks > 0)
+                        else 0.0
+                    )
                 elif comp_kind == "farm7":
                     # Farm7 (0x16B3070):
                     # +0x18 = live productivity % (includes Eco-Balance & field coverage, e.g. 173 = 173%)
                     # +0x1C = paused byte (1 = player paused)
                     is_paused = self._pm.read_bytes(comp_addr + 0x1C, 1)[0] != 0
                     prod_pct = self._pm.read_int(comp_addr + 0x18)
-                    is_active = (not is_paused) and prod_pct > 0
-                    base_prod = (prod_pct / 100.0) if is_active else 0.0
+                    is_active = not is_paused
+                    base_prod = (prod_pct / 100.0) if (is_active and prod_pct > 0) else 0.0
                 else:
                     p1 = self._pm.read_float(comp_addr + off_p1)
                     p2 = self._pm.read_float(comp_addr + off_p2)
@@ -671,9 +720,14 @@ class AnnoMemoryReader:
             except Exception:
                 continue
 
-            item_boost = self._read_item_boost(bld_addr) if is_active else 0.0
-            productivity = max(0.0, min(5.0, base_prod * (1.0 + item_boost))) if is_active else 0.0
+            item_boost = self._read_item_boost(bld_addr) if (is_active and base_prod > 0) else 0.0
+            productivity = (
+                max(0.0, min(5.0, base_prod * (1.0 + item_boost)))
+                if (is_active and base_prod > 0)
+                else 0.0
+            )
 
+            recipe = mod_recipes.get(bld_guid)
             buildings_by_island.setdefault(isl_addr, []).append(
                 BuildingInstance(
                     good_id=good_id,
@@ -681,6 +735,8 @@ class AnnoMemoryReader:
                     productivity=productivity,
                     active=is_active,
                     building_name=bld_name,
+                    base_prod_per_min=recipe[0] if recipe is not None else None,
+                    inputs_per_min=recipe[1] if recipe is not None else None,
                 )
             )
 

@@ -1,7 +1,6 @@
 {
   "name": "anno2070-production-statistics-overlay",
-  "version": "0.1.0",
-  "description": "Real-time production and consumption statistics overlay for Anno 2070 (Ctrl+Q)",
+  "version": "0.8.0-beta",
   "target_process": "Anno5.exe",
   "hotkey": "Ctrl+Q",
   "refresh_interval_ms": 2000,

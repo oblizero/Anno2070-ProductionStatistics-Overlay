@@ -17,6 +17,25 @@ def test_parse_hotkey_ctrl_shift_f9() -> None:
     assert vk == 0x70 + 8
 
 
+def test_parse_single_key_and_save_config(tmp_path) -> None:
+    from core.config import AppConfig, save_config
+
+    mods_f9, vk_f9 = parse_hotkey("F9")
+    assert mods_f9 == MOD_NOREPEAT
+    assert vk_f9 == 0x70 + 8
+
+    mods_ins, vk_ins = parse_hotkey("Insert")
+    assert mods_ins == MOD_NOREPEAT
+    assert vk_ins == 0x2D
+
+    cfg_path = tmp_path / "config.json"
+    save_config(AppConfig(hotkey="F9", opacity=0.92, refresh_interval_ms=1500), path=cfg_path)
+    loaded = load_config(path=cfg_path)
+    assert loaded.hotkey == "F9"
+    assert loaded.opacity == 0.92
+    assert loaded.refresh_interval_ms == 1500
+
+
 def test_load_config_defaults() -> None:
     cfg = load_config()
     assert cfg.target_process == "Anno5.exe"

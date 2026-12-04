@@ -8,7 +8,9 @@ from pathlib import Path
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 
-ICONS_DIR = Path(__file__).resolve().parent.parent.parent / "core" / "data" / "icons"
+from core.paths import bundle_dir, extracted_icons_dir
+
+ICONS_DIR = extracted_icons_dir()
 
 _CATEGORY_COLORS = {
     "Food": ("#14532d", "#4ade80"),
@@ -118,7 +120,7 @@ def clear_icon_cache() -> None:
 def get_island_zone_icon(is_underwater: bool, size: int = 22) -> QIcon:
     """Return a custom futuristic HUD emblem distinguishing Surface Islands from
     Deep Ocean Underwater Plateaus (original artwork, zero Ubisoft assets)."""
-    overlay_dir = Path(__file__).resolve().parent
+    overlay_dir = bundle_dir() / "ui" / "overlay"
     png_path = overlay_dir / ("zone_underwater.png" if is_underwater else "zone_surface.png")
     if png_path.exists():
         return QIcon(str(png_path))

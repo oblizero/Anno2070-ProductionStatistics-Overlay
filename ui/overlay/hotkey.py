@@ -23,9 +23,34 @@ _MOD_MAP = {
     "WIN": MOD_WIN,
 }
 
+_SPECIAL_VK_MAP = {
+    "INSERT": 0x2D,
+    "INS": 0x2D,
+    "DELETE": 0x2E,
+    "DEL": 0x2E,
+    "HOME": 0x24,
+    "END": 0x23,
+    "PAGEUP": 0x21,
+    "PGUP": 0x21,
+    "PAGEDOWN": 0x22,
+    "PGDN": 0x22,
+    "PAUSE": 0x13,
+    "SCROLLLOCK": 0x91,
+    "TAB": 0x09,
+    "SPACE": 0x20,
+    "BACKSPACE": 0x08,
+    "OEM_3": 0xC0,
+    "`": 0xC0,
+    "~": 0xC0,
+    "-": 0xBD,
+    "=": 0xBB,
+    "[": 0xDB,
+    "]": 0xDD,
+}
+
 
 def parse_hotkey(hotkey_str: str) -> Tuple[int, int]:
-    """Parse strings like 'Ctrl+Q' or 'Ctrl+Shift+F9' into (modifiers, vk_code)."""
+    """Parse 1-key ('F9', 'Insert') or 2/3-key combos ('Ctrl+Q', 'Alt+F8') into (modifiers, vk_code)."""
     parts = [p.strip().upper() for p in hotkey_str.split("+") if p.strip()]
     if not parts:
         raise ValueError("Empty hotkey string.")
@@ -44,6 +69,10 @@ def parse_hotkey(hotkey_str: str) -> Tuple[int, int]:
         if not 1 <= fn_num <= 12:
             raise ValueError(f"Unsupported function key '{key_part}'.")
         vk_code = 0x70 + (fn_num - 1)
+    elif key_part.startswith("NUMPAD") and key_part[6:].isdigit() and 0 <= int(key_part[6:]) <= 9:
+        vk_code = 0x60 + int(key_part[6:])
+    elif key_part in _SPECIAL_VK_MAP:
+        vk_code = _SPECIAL_VK_MAP[key_part]
     else:
         raise ValueError(f"Unsupported key '{key_part}' in hotkey '{hotkey_str}'.")
 
@@ -58,12 +87,26 @@ class WinHotkeyFilter(QAbstractNativeEventFilter):
         self.hotkey_id = hotkey_id
         self.callback = callback
         self._registered = False
+        self._current_hotkey = ""
 
     def register(self, hotkey_str: str) -> bool:
         modifiers, vk_code = parse_hotkey(hotkey_str)
         ok = bool(ctypes.windll.user32.RegisterHotKey(None, self.hotkey_id, modifiers, vk_code))
         self._registered = ok
+        if ok:
+            self._current_hotkey = hotkey_str
         return ok
+
+    def rebind(self, hotkey_str: str) -> bool:
+        """Unregister the previous hotkey and register a new one immediately."""
+        prev = self._current_hotkey
+        self.unregister()
+        if self.register(hotkey_str):
+            return True
+        # Roll back to previous working hotkey if the new one failed
+        if prev:
+            self.register(prev)
+        return False
 
     def unregister(self) -> None:
         if self._registered:

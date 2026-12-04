@@ -28,8 +28,9 @@ from core.calculator.engine import (
     calculate_global_balance,
     calculate_island_balance,
 )
-from core.config import AppConfig
+from core.config import AppConfig, save_window_position
 from core.data.loader import GameDatabase
+from core.data.mod_sync import load_local_mod_overrides
 from core.reader.base import GameReader, GameSnapshot
 from ui.overlay.icons import get_good_icon, get_island_zone_icon
 from ui.overlay.widgets import (
@@ -37,6 +38,7 @@ from ui.overlay.widgets import (
     DetailBreakdownWidget,
     ProductBadgeWidget,
     RefreshIndicatorWidget,
+    StockCellWidget,
 )
 
 
@@ -77,7 +79,6 @@ class OverlayWindow(QWidget):
             "Cons./min",
             "Net/min",
             "Stock",
-            "Buildings",
         ]
 
         self._setup_window()
@@ -121,15 +122,22 @@ class OverlayWindow(QWidget):
         screen = QGuiApplication.primaryScreen()
         if screen is not None and self.config.screen_coverage > 0:
             avail = screen.availableGeometry()
-            w = int(avail.width() * self.config.screen_coverage)
-            h = int(avail.height() * self.config.screen_coverage)
+            w = max(960, int(avail.width() * self.config.screen_coverage))
+            h = max(560, int(avail.height() * self.config.screen_coverage))
+            w = min(w, avail.width())
+            h = min(h, avail.height())
             self.resize(w, h)
-            self.move(
-                avail.x() + (avail.width() - w) // 2,
-                avail.y() + (avail.height() - h) // 2,
-            )
+            if self.config.window_x is not None and self.config.window_y is not None:
+                self.move(self._clamp_to_screen(QPoint(self.config.window_x, self.config.window_y)))
+            else:
+                self.move(
+                    avail.x() + (avail.width() - w) // 2,
+                    avail.y() + (avail.height() - h) // 2,
+                )
         else:
             self.resize(self.config.window_width, self.config.window_height)
+            if self.config.window_x is not None and self.config.window_y is not None:
+                self.move(self._clamp_to_screen(QPoint(self.config.window_x, self.config.window_y)))
 
     def _build_ui(self) -> None:
         outer = QVBoxLayout(self)
@@ -157,6 +165,26 @@ class OverlayWindow(QWidget):
         title = QLabel("ANNO 2070  //  PRODUCTION TELEMETRY")
         title.setObjectName("TitleLabel")
         header.addWidget(title)
+
+        version_badge = QLabel("v0.8 BETA")
+        version_badge.setObjectName("VersionBadge")
+        version_badge.setToolTip("Beta release — still in active development.")
+        header.addWidget(version_badge)
+
+        mod_name = "VANILLA"
+        try:
+            detected = load_local_mod_overrides().mod_name
+            if detected:
+                mod_name = detected.upper()
+        except Exception:
+            pass
+        self.mod_badge = QLabel(mod_name)
+        self.mod_badge.setObjectName("ModBadge")
+        self.mod_badge.setProperty("modded", "true" if mod_name != "VANILLA" else "false")
+        self.mod_badge.setToolTip(
+            "Automatically detected game profile from local RDA files (Vanilla or A.R.R.C. 2170)."
+        )
+        header.addWidget(self.mod_badge)
         header.addStretch()
 
         self.refresh_clock = RefreshIndicatorWidget(header_frame)
@@ -314,8 +342,8 @@ class OverlayWindow(QWidget):
         controls.addWidget(self.search_input, 1, Qt.AlignmentFlag.AlignBottom)
         body.addWidget(controls_frame)
 
-        # Table
-        self.table = QTableWidget(0, 7)
+        # Table (6 columns: Resource w/ inline building count, Bar, Prod, Cons, Net, Stock)
+        self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(self._base_headers)
         self.table.verticalHeader().setVisible(False)
         self.table.verticalHeader().setDefaultSectionSize(60)
@@ -323,7 +351,7 @@ class OverlayWindow(QWidget):
         self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.table.setShowGrid(False)
-        self.table.setIconSize(QSize(42, 42))
+        self.table.setIconSize(QSize(40, 40))
         self.table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.table.cellClicked.connect(self._on_table_cell_clicked)
@@ -334,14 +362,9 @@ class OverlayWindow(QWidget):
         hdr.sectionDoubleClicked.connect(self._on_header_clicked)
         hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        for col in (2, 3, 4, 5, 6):
+        for col in (2, 3, 4, 5):
             hdr.setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed)
-        self.table.setColumnWidth(0, 290)
-        self.table.setColumnWidth(2, 125)
-        self.table.setColumnWidth(3, 125)
-        self.table.setColumnWidth(4, 125)
-        self.table.setColumnWidth(5, 130)
-        self.table.setColumnWidth(6, 115)
+        self._apply_responsive_column_widths()
         self._update_header_arrows()
         body.addWidget(self.table, 1)
 
@@ -412,6 +435,31 @@ class OverlayWindow(QWidget):
                 font-weight: 700;
                 letter-spacing: 1.6px;
                 color: #e0f2fe;
+            }
+            #VersionBadge {
+                font-size: 10px;
+                font-weight: 700;
+                letter-spacing: 0.9px;
+                padding: 3px 8px;
+                border-radius: 4px;
+                background-color: rgba(245, 158, 11, 32);
+                color: #fcd34d;
+                border: 1px solid rgba(245, 158, 11, 125);
+            }
+            #ModBadge {
+                font-size: 10px;
+                font-weight: 700;
+                letter-spacing: 0.9px;
+                padding: 3px 8px;
+                border-radius: 4px;
+                background-color: rgba(56, 189, 248, 28);
+                color: #7dd3fc;
+                border: 1px solid rgba(56, 189, 248, 100);
+            }
+            #ModBadge[modded="true"] {
+                background-color: rgba(139, 92, 246, 48);
+                color: #ddd6fe;
+                border: 1px solid rgba(167, 139, 250, 165);
             }
             #SourceBadge {
                 font-size: 11px;
@@ -806,6 +854,25 @@ class OverlayWindow(QWidget):
         self._last_row_ids = None
         self._render_table()
 
+    def apply_config(self, new_config: AppConfig) -> None:
+        """Apply updated settings live without restarting the overlay."""
+        self.config = new_config
+        self.setWindowOpacity(new_config.opacity)
+        self._timer.setInterval(max(500, new_config.refresh_interval_ms))
+        self.footer_left.setText(
+            f"HOTKEY: {new_config.hotkey}   •   DRAG HEADER TO MOVE   •   GREEN: PROD  /  RED: CONS"
+        )
+        screen = QGuiApplication.primaryScreen()
+        if screen is not None and new_config.screen_coverage > 0:
+            avail = screen.availableGeometry()
+            w = min(avail.width(), max(960, int(avail.width() * new_config.screen_coverage)))
+            h = min(avail.height(), max(560, int(avail.height() * new_config.screen_coverage)))
+            self.resize(w, h)
+            self.move(self._clamp_to_screen(self.pos()))
+            self._apply_responsive_column_widths()
+        if self.live_reader is not None and hasattr(self.live_reader, "process_name"):
+            self.live_reader.process_name = new_config.target_process
+
     def _tick_refresh_clock(self) -> None:
         if not self.isVisible():
             return
@@ -823,7 +890,8 @@ class OverlayWindow(QWidget):
             self.empty_state_label.isVisible()
             and self._poll_in_flight
             and self.live_reader is not None
-            and self._last_snapshot is None
+            and (self._last_snapshot is None or self._last_snapshot.source == "waiting")
+            and getattr(self.live_reader, "initial_scan_progress", 0.0) > 0.0
         ):
             pct = int(getattr(self.live_reader, "initial_scan_progress", 0.0) * 100)
             self.empty_state_label.setText(
@@ -831,8 +899,24 @@ class OverlayWindow(QWidget):
                 f"Scanning game memory...  {pct}%"
             )
 
+    def _apply_responsive_column_widths(self) -> None:
+        """Scale fixed column widths cleanly for 720p/768p/1080p/1440p/4K screens."""
+        w = self.width()
+        if w < 1200:
+            self.table.setColumnWidth(0, 275)
+            self.table.setColumnWidth(2, 100)
+            self.table.setColumnWidth(3, 100)
+            self.table.setColumnWidth(4, 100)
+            self.table.setColumnWidth(5, 118)
+        else:
+            self.table.setColumnWidth(0, 315)
+            self.table.setColumnWidth(2, 125)
+            self.table.setColumnWidth(3, 125)
+            self.table.setColumnWidth(4, 125)
+            self.table.setColumnWidth(5, 136)
+
     def _on_header_clicked(self, col: int) -> None:
-        if col not in (0, 2, 3, 4, 5, 6):
+        if col not in (0, 2, 3, 4, 5):
             return
         if self._sort_col != col:
             self._sort_col = col
@@ -850,7 +934,7 @@ class OverlayWindow(QWidget):
             if idx == self._sort_col:
                 arrow = "▼" if self._sort_desc else "▲"
                 labels.append(f"{text} {arrow}")
-            elif idx in (0, 2, 3, 4, 5, 6):
+            elif idx in (0, 2, 3, 4, 5):
                 # Reserve space for the arrow so header text never shifts
                 labels.append(f"{text} \u2003")
             else:
@@ -1036,7 +1120,6 @@ class OverlayWindow(QWidget):
                 3: lambda b: b.consumption_per_min,
                 4: lambda b: b.net_per_min,
                 5: lambda b: b.stock,
-                6: lambda b: b.active_buildings,
             }
             balances.sort(key=key_map[self._sort_col], reverse=self._sort_desc)
 
@@ -1049,6 +1132,7 @@ class OverlayWindow(QWidget):
                 b.stock,
                 b.stock_capacity,
                 b.active_buildings,
+                b.total_buildings,
                 b.good_id in self._expanded_goods,
                 b.producers if b.good_id in self._expanded_goods else (),
                 b.consumers if b.good_id in self._expanded_goods else (),
@@ -1063,16 +1147,6 @@ class OverlayWindow(QWidget):
         bold_font = QFont("Bahnschrift", 13, QFont.Weight.Bold)
         has_expanded = any(b.good_id in self._expanded_goods for b in balances)
 
-        def _stock_text_and_color(it: GoodBalance) -> tuple[str, QColor]:
-            if it.stock_capacity <= 0:
-                return "—", QColor("#64748b")
-            txt = f"{it.stock} / {it.stock_capacity}"
-            if it.stock >= it.stock_capacity:
-                return txt, QColor("#38bdf8")
-            if it.stock == 0 and it.consumption_per_min > 0:
-                return txt, QColor("#f87171")
-            return txt, QColor("#e2e8f0")
-
         # Fast in-place update when no rows are expanded and row order is unchanged
         if (
             not has_expanded
@@ -1080,6 +1154,9 @@ class OverlayWindow(QWidget):
             and self.table.rowCount() == len(balances)
         ):
             for row, item in enumerate(balances):
+                badge = self.table.cellWidget(row, 0)
+                if isinstance(badge, ProductBadgeWidget):
+                    badge.set_counts(item.active_buildings, item.total_buildings)
                 bar = self.table.cellWidget(row, 1)
                 if isinstance(bar, BalanceBarWidget):
                     bar.set_values(item.production_per_min, item.consumption_per_min)
@@ -1091,11 +1168,14 @@ class OverlayWindow(QWidget):
                 net_item.setForeground(
                     QColor("#4ade80") if item.net_per_min >= 0 else QColor("#f87171")
                 )
-                stk_txt, stk_col = _stock_text_and_color(item)
-                stk_item = self.table.item(row, 5)
-                stk_item.setText(stk_txt)
-                stk_item.setForeground(stk_col)
-                self.table.item(row, 6).setText(str(item.active_buildings))
+                stk_w = self.table.cellWidget(row, 5)
+                if isinstance(stk_w, StockCellWidget):
+                    stk_w.set_values(
+                        item.stock,
+                        item.stock_capacity,
+                        item.net_per_min,
+                        item.consumption_per_min,
+                    )
             return
 
         self._last_row_ids = None if has_expanded else row_ids
@@ -1107,6 +1187,7 @@ class OverlayWindow(QWidget):
         scroll_val = self.table.verticalScrollBar().value()
         self.table.setUpdatesEnabled(False)
         self.table.clearSpans()
+        self.table.clearContents()
         self.table.setRowCount(total_rows)
 
         row = 0
@@ -1122,6 +1203,7 @@ class OverlayWindow(QWidget):
                 label=label,
                 category=item.category,
                 active_buildings=item.active_buildings,
+                total_buildings=item.total_buildings,
                 expanded=is_expanded,
             )
             badge.clicked.connect(lambda gid=item.good_id: self._toggle_good_expanded(gid))
@@ -1129,16 +1211,19 @@ class OverlayWindow(QWidget):
                 production=item.production_per_min,
                 consumption=item.consumption_per_min,
             )
+            stk_widget = StockCellWidget(
+                stock=item.stock,
+                capacity=item.stock_capacity,
+                net_per_min=item.net_per_min,
+                consumption_per_min=item.consumption_per_min,
+            )
 
             prod_item = QTableWidgetItem(f"{item.production_per_min:.2f}")
             cons_item = QTableWidgetItem(f"{item.consumption_per_min:.2f}")
             sign = "+" if item.net_per_min > 0 else ""
             net_item = QTableWidgetItem(f"{sign}{item.net_per_min:.2f}")
-            stk_txt, stk_col = _stock_text_and_color(item)
-            stk_item = QTableWidgetItem(stk_txt)
-            bld_item = QTableWidgetItem(str(item.active_buildings))
 
-            for col_item in (prod_item, cons_item, net_item, stk_item, bld_item):
+            for col_item in (prod_item, cons_item, net_item):
                 col_item.setTextAlignment(
                     Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
                 )
@@ -1147,7 +1232,6 @@ class OverlayWindow(QWidget):
             net_item.setForeground(
                 QColor("#4ade80") if item.net_per_min >= 0 else QColor("#f87171")
             )
-            stk_item.setForeground(stk_col)
 
             self.table.setRowHeight(row, 60)
             self.table.setCellWidget(row, 0, badge)
@@ -1155,8 +1239,7 @@ class OverlayWindow(QWidget):
             self.table.setItem(row, 2, prod_item)
             self.table.setItem(row, 3, cons_item)
             self.table.setItem(row, 4, net_item)
-            self.table.setItem(row, 5, stk_item)
-            self.table.setItem(row, 6, bld_item)
+            self.table.setCellWidget(row, 5, stk_widget)
             row += 1
 
             if is_expanded:
@@ -1164,7 +1247,7 @@ class OverlayWindow(QWidget):
                     producers=item.producers,
                     consumers=item.consumers,
                 )
-                self.table.setSpan(row, 0, 1, 7)
+                self.table.setSpan(row, 0, 1, 6)
                 self.table.setCellWidget(row, 0, detail)
                 self.table.setRowHeight(row, detail.preferred_height())
                 row += 1
@@ -1202,5 +1285,8 @@ class OverlayWindow(QWidget):
             event.accept()
 
     def mouseReleaseEvent(self, event) -> None:  # type: ignore[override]
+        if self._drag_pos is not None:
+            pos = self.pos()
+            save_window_position(pos.x(), pos.y())
         self._drag_pos = None
         super().mouseReleaseEvent(event)

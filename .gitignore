@@ -4,9 +4,15 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 
+# PyInstaller build artifacts (distributed via GitHub Releases)
+build/
+dist/
+*.spec
+
 # Local scan cache & scratch
 tools/.scan_cache.json
 tools/_rda_tmp/
+core/data/.mod_cache.json
 
 # Official Anno 2070 icons are extracted locally from the user's own game
 # installation (maindata/Data2.rda) on first run — never commit Ubisoft assets.

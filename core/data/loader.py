@@ -8,7 +8,9 @@ from pathlib import Path
 from typing import Dict, List
 
 
-DATA_DIR = Path(__file__).resolve().parent
+from core.paths import bundle_dir
+
+DATA_DIR = bundle_dir() / "core" / "data"
 
 
 @dataclass(frozen=True)
@@ -62,16 +64,32 @@ class GameDatabase:
         return {gid: frozenset(levels) for gid, levels in mapping.items()}
 
 
-def load_database(data_dir: Path | None = None) -> GameDatabase:
-    """Load and validate goods.json and population.json into a GameDatabase."""
+def load_database(
+    data_dir: Path | None = None,
+    apply_local_mod_overrides: bool = True,
+) -> GameDatabase:
+    """Load and validate goods.json and population.json into a GameDatabase.
+
+    When apply_local_mod_overrides=True and using the default data_dir, merges any
+    balance rate overrides detected from the user's installed RDAs (e.g. A.R.R.C. 2170).
+    """
     base_dir = data_dir or DATA_DIR
 
     goods_raw = json.loads((base_dir / "goods.json").read_text(encoding="utf-8"))
     pop_raw = json.loads((base_dir / "population.json").read_text(encoding="utf-8"))
 
+    rate_overrides: Dict[str, float] = {}
+    if apply_local_mod_overrides and data_dir is None:
+        try:
+            from core.data.mod_sync import load_local_mod_overrides
+
+            rate_overrides = load_local_mod_overrides().good_rate_overrides
+        except Exception:
+            rate_overrides = {}
+
     goods: Dict[str, Good] = {}
     for item in goods_raw["goods"]:
-        rate = float(item["base_production_per_min"])
+        rate = float(rate_overrides.get(item["id"], item["base_production_per_min"]))
         if rate < 0:
             raise ValueError(f"Good '{item['id']}' cannot have negative production rate.")
         inputs = {k: float(v) for k, v in item.get("inputs_per_min", {}).items()}
