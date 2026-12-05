@@ -60,7 +60,7 @@ An unofficial, **100% read-only**, real-time HUD overlay for **Anno 2070 + Deep 
 ### Controls
 
 - **Show / Hide Overlay:** Press **`Ctrl + Q`** (default).
-- **Settings & Exit:** Right-click the **`70`** icon in the Windows system tray → **Settings...** to customize the hotkey, opacity, window size, and refresh interval (or **Exit Overlay** to close).
+- **Settings & Exit:** Right-click the **`70`** icon in the Windows system tray → **Settings...** to customize the hotkey, opacity, and window size (or **Exit Overlay** to close).
 
 ---
 

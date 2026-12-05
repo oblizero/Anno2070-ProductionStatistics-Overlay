@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 - **Population Need Unlock Thresholds:** Respect official Anno 2070 `IntermediateLevel` population thresholds per tier (e.g., `Plastics` requires 600 Tycoon Employees, `Convenience Food` requires 360, `Liquor`/`Tea` require 60, etc., unless a higher tier of the same faction is already present on the island) so locked needs are no longer counted as active consumption.
 - **Settings Dialog Hotkey Lock:** Temporarily pause the global toggle hotkey while the Settings dialog is open (and prevent duplicate Settings windows), so pressing the current hotkey (e.g. `Ctrl+Q`) never toggles the overlay on top of Settings and can be freely captured in the hotkey field.
+- **Streamlined Settings UI:** Keep only essential options (Hotkey, Opacity, Window Size) in the Settings dialog while preserving `refresh_interval_ms` and `target_process` in `config.json`.
 
 ## [0.8.0-beta] - 2026-12-04
 

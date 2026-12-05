@@ -15,7 +15,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QSlider,
-    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
@@ -139,15 +138,6 @@ class SettingsDialog(QDialog):
         hint.setObjectName("HintLabel")
         form.addRow("", hint)
 
-        # Refresh interval
-        self.refresh_spin = QSpinBox(self)
-        self.refresh_spin.setRange(500, 10000)
-        self.refresh_spin.setSingleStep(250)
-        self.refresh_spin.setSuffix(" ms")
-        self.refresh_spin.setValue(self._orig.refresh_interval_ms)
-        self.refresh_spin.valueChanged.connect(self._emit_preview)
-        form.addRow("Refresh Interval:", self.refresh_spin)
-
         # Opacity slider
         op_row = QHBoxLayout()
         self.opacity_slider = QSlider(Qt.Orientation.Horizontal, self)
@@ -171,10 +161,6 @@ class SettingsDialog(QDialog):
         cov_row.addWidget(self.coverage_slider, 1)
         cov_row.addWidget(self.coverage_val)
         form.addRow("Window Size:", cov_row)
-
-        # Target process
-        self.process_edit = QLineEdit(self._orig.target_process, self)
-        form.addRow("Target Process:", self.process_edit)
 
         root.addLayout(form)
 
@@ -261,41 +247,32 @@ class SettingsDialog(QDialog):
         self.coverage_val.setText(f"{value}%")
         self._emit_preview()
 
-    def _build_current_config(self, keep_orig_process: bool = False) -> AppConfig:
+    def _build_current_config(self) -> AppConfig:
         hotkey_txt = self.hotkey_edit.text().strip() or self._orig.hotkey
         try:
             parse_hotkey(hotkey_txt)
         except ValueError:
             hotkey_txt = self._orig.hotkey
-        proc_txt = (
-            self._orig.target_process
-            if keep_orig_process
-            else (self.process_edit.text().strip() or self._orig.target_process)
-        )
         return replace(
             self._orig,
             hotkey=hotkey_txt,
-            refresh_interval_ms=int(self.refresh_spin.value()),
             opacity=round(self.opacity_slider.value() / 100.0, 2),
             screen_coverage=round(self.coverage_slider.value() / 100.0, 2),
-            target_process=proc_txt,
         )
 
     def _emit_preview(self) -> None:
         if self._on_preview is not None:
-            self._on_preview(self._build_current_config(keep_orig_process=True))
+            self._on_preview(self._build_current_config())
 
     def _on_reset_defaults(self) -> None:
         defaults = AppConfig()
         self.hotkey_edit.setText(defaults.hotkey)
-        self.refresh_spin.setValue(defaults.refresh_interval_ms)
         self.opacity_slider.setValue(int(round(defaults.opacity * 100)))
         self.coverage_slider.setValue(int(round(defaults.screen_coverage * 100)))
-        self.process_edit.setText(defaults.target_process)
         self._emit_preview()
 
     def _on_save(self) -> None:
-        self._result_config = self._build_current_config(keep_orig_process=False)
+        self._result_config = self._build_current_config()
         self.accept()
 
     def result_config(self) -> AppConfig | None:
