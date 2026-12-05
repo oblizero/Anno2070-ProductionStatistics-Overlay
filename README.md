@@ -59,15 +59,8 @@ An unofficial, **100% read-only**, real-time HUD overlay for **Anno 2070 + Deep 
 
 ### Controls
 
-| Action                  | How                                                       |
-| ----------------------- | --------------------------------------------------------- |
-| Show / Hide Overlay     | Press **`Ctrl + Q`** (customizable in Settings)           |
-| Move Window             | Drag the top header bar (position is saved automatically) |
-| Expand Resource Details | Click any resource card on the left column                |
-| Combine 2 Islands       | Pick both islands and click **`+ Merge`**                 |
-| Force Immediate Rescan  | Click the refresh indicator in the top-right header       |
-| Open Settings           | Right-click the **`70`** tray icon → **Settings...**      |
-| Exit Completely         | Right-click the **`70`** tray icon → **Exit Overlay**     |
+- **Show / Hide Overlay:** Press **`Ctrl + Q`** (default).
+- **Settings & Exit:** Right-click the **`70`** icon in the Windows system tray → **Settings...** to customize the hotkey, opacity, window size, and refresh interval (or **Exit Overlay** to close).
 
 ---
 
