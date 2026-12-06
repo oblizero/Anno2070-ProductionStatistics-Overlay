@@ -9,6 +9,7 @@ file size & mtime. Never modifies tracked Vanilla JSON files.
 from __future__ import annotations
 
 import json
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,7 +19,7 @@ from core.data.icon_extractor import _extract_dds_from_rda, find_anno_install_di
 from core.paths import mod_cache_path
 
 MOD_CACHE_PATH = mod_cache_path()
-MOD_CACHE_VERSION = 2
+MOD_CACHE_VERSION = 3
 
 # Maps Anno 2070 XML <Product> names to our internal good_id keys
 XML_PRODUCT_TO_GOOD_ID: Dict[str, str] = {
@@ -135,26 +136,46 @@ def _extract_productivity_buffs(xml_bytes: bytes) -> Dict[int, float]:
     out: Dict[int, float] = {}
     try:
         root = ET.fromstring(xml_bytes)
-    except ET.ParseError:
+        for asset in root.iter("Asset"):
+            pu = asset.find("./Values/ProductionUpgrade")
+            if pu is None:
+                continue
+            pct = 0.0
+            for tag in ("ProductionCount", "ProductionTime", "ProductivityUpgrade", "ProductionSpeed"):
+                val_txt = (pu.findtext(f"./{tag}/Value") or "").strip()
+                if val_txt:
+                    try:
+                        pct += abs(float(val_txt))
+                    except ValueError:
+                        pass
+            if pct <= 0:
+                continue
+            guid_txt = (asset.findtext("./Values/Standard/GUID") or "").strip()
+            if guid_txt.isdigit():
+                out[int(guid_txt)] = pct / 100.0
         return out
-    for asset in root.iter("Asset"):
-        pu = asset.find("./Values/ProductionUpgrade")
-        if pu is None:
-            continue
-        pct = 0.0
-        for tag in ("ProductionCount", "ProductionTime", "ProductivityUpgrade", "ProductionSpeed"):
-            val_txt = (pu.findtext(f"./{tag}/Value") or "").strip()
-            if val_txt:
-                try:
-                    pct += abs(float(val_txt))
-                except ValueError:
-                    pass
-        if pct <= 0:
-            continue
-        guid_txt = (asset.findtext("./Values/Standard/GUID") or "").strip()
-        if guid_txt.isdigit():
-            out[int(guid_txt)] = pct / 100.0
-    return out
+    except ET.ParseError:
+        # Some mods (e.g. A.R.R.C. 2170's features.xml) contain minor XML tag typos that
+        # cause strict ElementTree parsing to abort the whole file. Fall back to tolerant
+        # per-<Asset> regex extraction so all productivity items are still recovered.
+        text = xml_bytes.decode("utf-8", errors="ignore")
+        for m in re.finditer(r"<Asset\b[^>]*>(.*?)</Asset>", text, re.DOTALL):
+            block = m.group(1)
+            pu_m = re.search(r"<ProductionUpgrade>(.*?)</ProductionUpgrade>", block, re.DOTALL)
+            if not pu_m:
+                continue
+            pu_txt = pu_m.group(1)
+            pct = 0.0
+            for tag in ("ProductionCount", "ProductionTime", "ProductivityUpgrade", "ProductionSpeed"):
+                vm = re.search(rf"<{tag}>.*?<Value>\s*([-+]?\d+(?:\.\d+)?)\s*</Value>.*?</{tag}>", pu_txt, re.DOTALL)
+                if vm:
+                    pct += abs(float(vm.group(1)))
+            if pct <= 0:
+                continue
+            gm = re.search(r"<Standard>.*?<GUID>\s*(\d+)\s*</GUID>.*?</Standard>", block, re.DOTALL)
+            if gm:
+                out[int(gm.group(1))] = pct / 100.0
+        return out
 
 
 def _extract_production_buildings(

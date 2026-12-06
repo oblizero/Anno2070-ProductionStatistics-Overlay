@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Actual vs. Potential Consumption (`X / Y` + Dark Purple Overlap Bar):** Consumption bar now renders max potential consumption in dark purple behind the red live consumption bar (excluding manually paused buildings), and the `Cons./min` column displays color-coded `X / Y` (red actual / purple potential).
+
+### Fixed
+- **A.R.R.C. 2170 Productivity Item Buffs (`features.xml`):** Added a tolerant regex fallback in `mod_sync.py` when a mod's `features.xml` has minor XML syntax typos, recovering all academy/island productivity boost items (such as `ProductionBoostArsenal` +25%).
+
 ## [0.8.3-beta] - 2026-12-06
 
 ### Added

@@ -206,3 +206,11 @@ def test_potential_production_excludes_paused_and_tracks_clogged_and_debuff() ->
     # Base rate 1.5/min * 0.75 Eco debuff = 1.125 for both actual and potential
     assert abs(tea.production_per_min - 1.125) < 1e-3
     assert abs(tea.potential_production_per_min - 1.125) < 1e-3
+
+    # Basalt is consumed by Building Modules smelters (1.5/min each, capped at 100% input even with +25% item buff):
+    # - 1 active at 50% -> 0.75 actual, 1.50 potential
+    # - 1 clogged at 0% -> 0.00 actual, 1.50 potential
+    # - 1 paused -> 0.00 actual, 0.00 potential (excluded)
+    basalt = by_good["basalt"]
+    assert abs(basalt.consumption_per_min - 0.75) < 1e-3
+    assert abs(basalt.potential_consumption_per_min - 3.0) < 1e-3

@@ -35,6 +35,7 @@ from core.reader.base import GameReader, GameSnapshot
 from ui.overlay.icons import get_good_icon, get_island_zone_icon
 from ui.overlay.widgets import (
     BalanceBarWidget,
+    ConsCellWidget,
     DetailBreakdownWidget,
     ProdCellWidget,
     ProductBadgeWidget,
@@ -382,7 +383,7 @@ class OverlayWindow(QWidget):
         footer = QHBoxLayout()
         footer.setContentsMargins(4, 2, 4, 2)
         self.footer_left = QLabel(
-            f"HOTKEY: {self.config.hotkey}   •   DRAG HEADER TO MOVE   •   GREEN: PROD  /  ORANGE: POTENTIAL  /  RED: CONS"
+            f"HOTKEY: {self.config.hotkey}   •   DRAG HEADER TO MOVE   •   GREEN/ORANGE: PROD  •  RED/PURPLE: CONS"
         )
         self.footer_left.setObjectName("FooterLabel")
         self.footer_right = QLabel("UPDATED: --:--:--")
@@ -861,7 +862,7 @@ class OverlayWindow(QWidget):
         self.setWindowOpacity(new_config.opacity)
         self._timer.setInterval(max(500, new_config.refresh_interval_ms))
         self.footer_left.setText(
-            f"HOTKEY: {new_config.hotkey}   •   DRAG HEADER TO MOVE   •   GREEN: PROD  /  ORANGE: POTENTIAL  /  RED: CONS"
+            f"HOTKEY: {new_config.hotkey}   •   DRAG HEADER TO MOVE   •   GREEN/ORANGE: PROD  •  RED/PURPLE: CONS"
         )
         screen = QGuiApplication.primaryScreen()
         if screen is not None and new_config.screen_coverage > 0:
@@ -906,15 +907,15 @@ class OverlayWindow(QWidget):
         if w < 1200:
             self.table.setColumnWidth(0, 275)
             self.table.setColumnWidth(2, 118)
-            self.table.setColumnWidth(3, 98)
-            self.table.setColumnWidth(4, 98)
-            self.table.setColumnWidth(5, 118)
+            self.table.setColumnWidth(3, 118)
+            self.table.setColumnWidth(4, 92)
+            self.table.setColumnWidth(5, 116)
         else:
             self.table.setColumnWidth(0, 315)
             self.table.setColumnWidth(2, 142)
-            self.table.setColumnWidth(3, 120)
-            self.table.setColumnWidth(4, 120)
-            self.table.setColumnWidth(5, 136)
+            self.table.setColumnWidth(3, 142)
+            self.table.setColumnWidth(4, 112)
+            self.table.setColumnWidth(5, 134)
 
     def _on_header_clicked(self, col: int) -> None:
         if col not in (0, 2, 3, 4, 5):
@@ -1130,6 +1131,7 @@ class OverlayWindow(QWidget):
                 b.production_per_min,
                 b.potential_production_per_min,
                 b.consumption_per_min,
+                b.potential_consumption_per_min,
                 b.net_per_min,
                 b.stock,
                 b.stock_capacity,
@@ -1165,6 +1167,7 @@ class OverlayWindow(QWidget):
                         item.production_per_min,
                         item.consumption_per_min,
                         item.potential_production_per_min,
+                        item.potential_consumption_per_min,
                     )
                 prod_w = self.table.cellWidget(row, 2)
                 if isinstance(prod_w, ProdCellWidget):
@@ -1172,8 +1175,13 @@ class OverlayWindow(QWidget):
                         item.production_per_min,
                         item.potential_production_per_min,
                     )
+                cons_w = self.table.cellWidget(row, 3)
+                if isinstance(cons_w, ConsCellWidget):
+                    cons_w.set_values(
+                        item.consumption_per_min,
+                        item.potential_consumption_per_min,
+                    )
                 sign = "+" if item.net_per_min > 0 else ""
-                self.table.item(row, 3).setText(f"{item.consumption_per_min:.2f}")
                 net_item = self.table.item(row, 4)
                 net_item.setText(f"{sign}{item.net_per_min:.2f}")
                 net_item.setForeground(
@@ -1222,10 +1230,15 @@ class OverlayWindow(QWidget):
                 production=item.production_per_min,
                 consumption=item.consumption_per_min,
                 potential_production=item.potential_production_per_min,
+                potential_consumption=item.potential_consumption_per_min,
             )
             prod_widget = ProdCellWidget(
                 actual=item.production_per_min,
                 potential=item.potential_production_per_min,
+            )
+            cons_widget = ConsCellWidget(
+                actual=item.consumption_per_min,
+                potential=item.potential_consumption_per_min,
             )
             stk_widget = StockCellWidget(
                 stock=item.stock,
@@ -1234,14 +1247,11 @@ class OverlayWindow(QWidget):
                 consumption_per_min=item.consumption_per_min,
             )
 
-            cons_item = QTableWidgetItem(f"{item.consumption_per_min:.2f}")
             sign = "+" if item.net_per_min > 0 else ""
             net_item = QTableWidgetItem(f"{sign}{item.net_per_min:.2f}")
-
-            for col_item in (cons_item, net_item):
-                col_item.setTextAlignment(
-                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-                )
+            net_item.setTextAlignment(
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+            )
 
             net_item.setFont(bold_font)
             net_item.setForeground(
@@ -1252,7 +1262,7 @@ class OverlayWindow(QWidget):
             self.table.setCellWidget(row, 0, badge)
             self.table.setCellWidget(row, 1, bar)
             self.table.setCellWidget(row, 2, prod_widget)
-            self.table.setItem(row, 3, cons_item)
+            self.table.setCellWidget(row, 3, cons_widget)
             self.table.setItem(row, 4, net_item)
             self.table.setCellWidget(row, 5, stk_widget)
             row += 1
