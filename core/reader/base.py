@@ -36,6 +36,10 @@ class IslandState:
     is_underwater: bool = False
     stock: Dict[str, int] = field(default_factory=dict)
     stock_capacity: int = 0
+    # Optional live population demand (good_id -> tons/min) read directly from Anno5.exe
+    # CWarehouse+0x408. Automatically reflects consumption locks (padlocks), global unlock
+    # thresholds, and mod/item consumption modifiers. None falls back to population.json.
+    live_pop_demand: Dict[str, float] | None = None
 
 
 @dataclass(frozen=True)

@@ -92,37 +92,55 @@ def calculate_island_balance(
     prod_groups: Dict[str, Dict[Tuple[str, str], List[float]]] = {}
     cons_groups: Dict[str, Dict[Tuple[str, str], List[float]]] = {}
 
-    # Highest populated tier level per faction on this island (if a higher tier is already
-    # present, all lower-tier unlock thresholds for that faction have already been surpassed).
-    max_level_by_faction: Dict[str, int] = {}
-    for tid, res in island.population.items():
-        if res > 0 and tid in db.tiers:
-            t = db.tiers[tid]
-            if t.level > max_level_by_faction.get(t.faction, 0):
-                max_level_by_faction[t.faction] = t.level
-
-    # 1. Consumption from population tiers (respecting official IntermediateLevel thresholds)
-    for tier_id, residents in island.population.items():
-        if residents <= 0 or tier_id not in db.tiers:
-            continue
-        tier = db.tiers[tier_id]
-        has_higher_tier = max_level_by_faction.get(tier.faction, 0) > tier.level
-        for good_id, rate_per_100 in tier.consumption_per_100.items():
-            min_pop = tier.unlock_thresholds.get(good_id, 0)
-            if min_pop > 0 and residents < min_pop and not has_higher_tier:
+    # 1. Consumption from population
+    # Prefer live engine demand (CWarehouse+0x408) when available — it reflects manual
+    # consumption locks (padlocks), global unlock thresholds, and exact Vanilla/mod rates.
+    if island.live_pop_demand is not None:
+        total_residents = sum(r for r in island.population.values() if r > 0)
+        for good_id, live_rate in island.live_pop_demand.items():
+            if live_rate <= 0 or good_id not in db.goods:
                 continue
-            cons = (residents / 100.0) * rate_per_100
-            cons_totals[good_id] = cons_totals.get(good_id, 0.0) + cons
-            pot_cons_totals[good_id] = pot_cons_totals.get(good_id, 0.0) + cons
+            cons_totals[good_id] = cons_totals.get(good_id, 0.0) + live_rate
+            pot_cons_totals[good_id] = pot_cons_totals.get(good_id, 0.0) + live_rate
             grp = cons_groups.setdefault(good_id, {})
-            key = ("consumer_pop", tier.name)
+            key = ("consumer_pop", "Citizens")
             entry = grp.get(key)
             if entry is None:
-                grp[key] = [float(residents), float(residents), cons]
+                grp[key] = [float(total_residents), float(total_residents), live_rate]
             else:
-                entry[0] += residents
-                entry[1] += residents
-                entry[2] += cons
+                entry[0] += total_residents
+                entry[1] += total_residents
+                entry[2] += live_rate
+    else:
+        # Fallback: theoretical consumption from population.json (respecting unlock thresholds)
+        max_level_by_faction: Dict[str, int] = {}
+        for tid, res in island.population.items():
+            if res > 0 and tid in db.tiers:
+                t = db.tiers[tid]
+                if t.level > max_level_by_faction.get(t.faction, 0):
+                    max_level_by_faction[t.faction] = t.level
+
+        for tier_id, residents in island.population.items():
+            if residents <= 0 or tier_id not in db.tiers:
+                continue
+            tier = db.tiers[tier_id]
+            has_higher_tier = max_level_by_faction.get(tier.faction, 0) > tier.level
+            for good_id, rate_per_100 in tier.consumption_per_100.items():
+                min_pop = tier.unlock_thresholds.get(good_id, 0)
+                if min_pop > 0 and residents < min_pop and not has_higher_tier:
+                    continue
+                cons = (residents / 100.0) * rate_per_100
+                cons_totals[good_id] = cons_totals.get(good_id, 0.0) + cons
+                pot_cons_totals[good_id] = pot_cons_totals.get(good_id, 0.0) + cons
+                grp = cons_groups.setdefault(good_id, {})
+                key = ("consumer_pop", tier.name)
+                entry = grp.get(key)
+                if entry is None:
+                    grp[key] = [float(residents), float(residents), cons]
+                else:
+                    entry[0] += residents
+                    entry[1] += residents
+                    entry[2] += cons
 
     # 2. Production & factory/power-plant input consumption (tracking both active & paused totals)
     eco_mult = eco_balance_multiplier(island.eco_balance) if apply_eco_modifier else 1.0

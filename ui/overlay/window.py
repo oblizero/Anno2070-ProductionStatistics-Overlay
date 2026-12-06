@@ -168,7 +168,7 @@ class OverlayWindow(QWidget):
         title.setObjectName("TitleLabel")
         header.addWidget(title)
 
-        version_badge = QLabel("v0.8.3 BETA")
+        version_badge = QLabel("v0.9 BETA")
         version_badge.setObjectName("VersionBadge")
         version_badge.setToolTip("Beta release — still in active development.")
         header.addWidget(version_badge)

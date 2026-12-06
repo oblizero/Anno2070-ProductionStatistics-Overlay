@@ -174,6 +174,7 @@ class AnnoMemoryReader:
         self.unsupported_reason: str | None = None
         self._hot_regions: set[int] = set()
         self._known_regions: set[int] = set()
+        self._ignored_blds: set[int] = set()
         self._cache_lock = threading.Lock()
 
     @property
@@ -223,7 +224,10 @@ class AnnoMemoryReader:
         return self._item_buffs
 
     def _read_item_boost(self, bld_addr: int) -> float:
-        """Read active item productivity bonuses from Building+0xB0 (0x28-byte Item structs)."""
+        """Read active item productivity bonuses from Building+0xB0 (0x28-byte Item structs).
+
+        Uses bulk ReadProcessMemory reads (3 syscalls total regardless of item count).
+        """
         assert self._pm is not None
         buffs = self._load_item_buffs()
         if not buffs:
@@ -232,16 +236,17 @@ class AnnoMemoryReader:
             bmgr = self._pm.read_ulonglong(bld_addr + 0xB0)
             if not (0x10000000000 <= bmgr <= 0x7FFFFFFFFFFF):
                 return 0.0
-            beg = self._pm.read_ulonglong(bmgr + 0x08)
-            end = self._pm.read_ulonglong(bmgr + 0x10)
-            if end <= beg or (end - beg) % 0x28 != 0:
+            beg, end = struct.unpack("<QQ", self._pm.read_bytes(bmgr + 0x08, 16))
+            byte_len = end - beg
+            if byte_len <= 0 or byte_len % 0x28 != 0:
                 return 0.0
-            cnt = (end - beg) // 0x28
+            cnt = byte_len // 0x28
             if cnt <= 0 or cnt > 32:
                 return 0.0
+            raw = self._pm.read_bytes(beg, byte_len)
             total = 0.0
             for i in range(cnt):
-                iguid = self._pm.read_int(beg + i * 0x28 + 0x08)
+                iguid = struct.unpack_from("<i", raw, i * 0x28 + 0x08)[0]
                 boost = buffs.get(iguid)
                 if boost:
                     total += boost
@@ -311,6 +316,7 @@ class AnnoMemoryReader:
                     self._cached_name_comps.clear()
                     self._hot_regions.clear()
                     self._known_regions.clear()
+                    self._ignored_blds.clear()
                     self._last_scan_time = 0.0
                     self._last_full_scan_time = 0.0
                 self._last_pid = pid
@@ -324,46 +330,68 @@ class AnnoMemoryReader:
                 self._cached_name_comps.clear()
                 self._hot_regions.clear()
                 self._known_regions.clear()
+                self._ignored_blds.clear()
                 self._last_scan_time = 0.0
                 self._last_full_scan_time = 0.0
             self._last_pid = None
             return False
 
-    def _read_island_stock(self, island_addr: int) -> Tuple[Dict[str, int], int]:
-        """Read Player Slot 0's CWarehouse stock (tons) and capacity from Island+0x7C48."""
+    def _read_msvc_product_map(self, head_ptr_addr: int) -> Dict[str, int]:
+        """Traverse an MSVC std::map<ProductEnum, int32> at *head_ptr_addr."""
+        assert self._pm is not None
+        head = self._pm.read_ulonglong(head_ptr_addr)
+        if not (0x10000000000 <= head <= 0x7FFFFFFFFFFF):
+            return {}
+        root = self._pm.read_ulonglong(head + 0x08)
+        out: Dict[str, int] = {}
+        stack = [root]
+        seen = set()
+        while stack and len(seen) < 128:
+            node = stack.pop()
+            if node == head or node in seen or not (0x10000000000 <= node <= 0x7FFFFFFFFFFF):
+                continue
+            seen.add(node)
+            nb = self._pm.read_bytes(node, 0x28)
+            left, _parent, right = struct.unpack_from("<QQQ", nb, 0)
+            if nb[0x19]:  # MSVC _Isnil sentinel
+                continue
+            key, val = struct.unpack_from("<ii", nb, 0x1C)
+            gid = PRODUCT_ENUM_TO_GOOD_ID.get(key)
+            if gid is not None and val > 0:
+                out[gid] = out.get(gid, 0) + val
+            stack.append(right)
+            stack.append(left)
+        return out
+
+    def _read_island_stock(
+        self, island_addr: int
+    ) -> Tuple[Dict[str, int], int, Dict[str, float] | None]:
+        """Read Player Slot 0's CWarehouse stock (tons), capacity, and live population demand.
+
+        CWarehouse+0x3E8: std::map<ProductEnum, int32_milli_tons> (live stock)
+        CWarehouse+0x408: std::map<ProductEnum, int32_milli_tons_per_4s> (live pop demand, *15/1000 = t/min)
+        CWarehouse+0x424: int32 capacity
+        """
         assert self._pm is not None
         try:
             wh = self._pm.read_ulonglong(island_addr + 0x7C48)
             if not (0x10000000000 <= wh <= 0x7FFFFFFFFFFF):
-                return {}, 0
+                return {}, 0, None
             cap = self._pm.read_int(wh + 0x424)
             if cap < 0 or cap > 100000:
                 cap = 0
-            head = self._pm.read_ulonglong(wh + 0x3E8)
-            if not (0x10000000000 <= head <= 0x7FFFFFFFFFFF):
-                return {}, cap
-            root = self._pm.read_ulonglong(head + 0x08)
-            stock: Dict[str, int] = {}
-            stack = [root]
-            seen = set()
-            while stack and len(seen) < 128:
-                node = stack.pop()
-                if node == head or node in seen or not (0x10000000000 <= node <= 0x7FFFFFFFFFFF):
-                    continue
-                seen.add(node)
-                nb = self._pm.read_bytes(node, 0x28)
-                left, _parent, right = struct.unpack_from("<QQQ", nb, 0)
-                if nb[0x19]:  # MSVC _Isnil sentinel
-                    continue
-                key, milli_tons = struct.unpack_from("<ii", nb, 0x1C)
-                gid = PRODUCT_ENUM_TO_GOOD_ID.get(key)
-                if gid is not None and milli_tons > 0:
-                    stock[gid] = stock.get(gid, 0) + (milli_tons // 1000)
-                stack.append(right)
-                stack.append(left)
-            return stock, cap
+            raw_stock = self._read_msvc_product_map(wh + 0x3E8)
+            stock = {gid: mt // 1000 for gid, mt in raw_stock.items() if mt >= 1000}
+            raw_demand = self._read_msvc_product_map(wh + 0x408)
+            # Anno 2070 ticks population demand every 4 seconds (15 ticks/min) in milli-tons
+            live_demand = {
+                gid: round((mt_4s * 15.0) / 1000.0, 4)
+                for gid, mt_4s in raw_demand.items()
+                if mt_4s > 0
+            }
+            return stock, cap, live_demand
         except Exception:
-            return {}, 0
+            return {}, 0, None
 
     def _read_msvc_wstring(self, addr: int) -> str:
         """Read an MSVC 64-bit std::wstring (SSO <= 7 chars inline, else heap pointer)."""
@@ -420,6 +448,7 @@ class AnnoMemoryReader:
         with self._cache_lock:
             hot = set(self._hot_regions)
             known = set(self._known_regions)
+            ignored_blds = set(self._ignored_blds)
 
         is_initial = not bool(hot)
         use_incremental = incremental and bool(hot)
@@ -477,7 +506,11 @@ class AnnoMemoryReader:
                         p_addr = rbase + idx
                         try:
                             bld_addr = self._pm.read_ulonglong(p_addr + off_bld_ptr)
+                            if bld_addr in ignored_blds:
+                                pos = idx + 8
+                                continue
                             if self._pm.read_int(bld_addr + off_bld_owner) != 0:
+                                ignored_blds.add(bld_addr)
                                 pos = idx + 8
                                 continue
                             guid = self._pm.read_int(bld_addr + off_guid)
@@ -502,7 +535,11 @@ class AnnoMemoryReader:
                         fm_addr = rbase + idx
                         try:
                             bld_addr = self._pm.read_ulonglong(fm_addr + off_bld_ptr)
+                            if bld_addr in ignored_blds:
+                                pos = idx + 8
+                                continue
                             if self._pm.read_int(bld_addr + off_bld_owner) != 0:
+                                ignored_blds.add(bld_addr)
                                 pos = idx + 8
                                 continue
                             if bld_addr not in by_bld or by_bld[bld_addr][4] == "generic":
@@ -564,6 +601,7 @@ class AnnoMemoryReader:
                 self._cached_name_comps = name_comps
             self._hot_regions = (new_hot | (hot & current_bases)) if use_incremental else new_hot
             self._known_regions = current_bases
+            self._ignored_blds = ignored_blds if len(ignored_blds) < 16384 else set()
             self._last_scan_time = now
             if not use_incremental:
                 self._last_full_scan_time = now
@@ -690,13 +728,12 @@ class AnnoMemoryReader:
                 time.sleep(0.002)
             try:
                 if comp_kind == "factory7":
-                    # Factory7 (0x16B2F48):
-                    # +0x1C = paused byte (1 = player paused), +0x60 = base ticks, +0x68 = effective ticks.
-                    # Keep is_active tied strictly to the player's pause switch (+0x1C == 0) so
-                    # clogged/full factories (eff_ticks == 0 while unpaused) are NOT counted as paused.
-                    is_paused = self._pm.read_bytes(comp_addr + 0x1C, 1)[0] != 0
-                    base_ticks = self._pm.read_int(comp_addr + 0x60)
-                    eff_ticks = self._pm.read_int(comp_addr + 0x68)
+                    # Factory7 (0x16B2F48) bulk read (+0x1C..+0x6C = 0x50 bytes in 1 syscall):
+                    # +0x1C (raw[0]) = paused byte, +0x60 (raw[0x44]) = base ticks, +0x68 (raw[0x4C]) = effective ticks.
+                    raw_f = self._pm.read_bytes(comp_addr + 0x1C, 0x50)
+                    is_paused = raw_f[0] != 0
+                    base_ticks = struct.unpack_from("<i", raw_f, 0x44)[0]
+                    eff_ticks = struct.unpack_from("<i", raw_f, 0x4C)[0]
                     is_active = not is_paused
                     base_prod = (
                         (eff_ticks / base_ticks)
@@ -705,11 +742,11 @@ class AnnoMemoryReader:
                     )
                     pot_base = 1.0 if is_active else 0.0
                 elif comp_kind == "farm7":
-                    # Farm7 (0x16B3070):
-                    # +0x18 = live productivity % (includes Eco-Balance bonus/debuff & field coverage)
-                    # +0x1C = paused byte (1 = player paused)
-                    is_paused = self._pm.read_bytes(comp_addr + 0x1C, 1)[0] != 0
-                    prod_pct = self._pm.read_int(comp_addr + 0x18)
+                    # Farm7 (0x16B3070) bulk read (+0x18..+0x20 = 8 bytes in 1 syscall):
+                    # +0x18 (raw[0:4]) = live productivity %, +0x1C (raw[4]) = paused byte.
+                    raw_fm = self._pm.read_bytes(comp_addr + 0x18, 8)
+                    prod_pct = struct.unpack_from("<i", raw_fm, 0)[0]
+                    is_paused = raw_fm[4] != 0
                     is_active = not is_paused
                     base_prod = (prod_pct / 100.0) if (is_active and prod_pct > 0) else 0.0
                     pot_base = base_prod
@@ -810,8 +847,9 @@ class AnnoMemoryReader:
 
             isl_stock: Dict[str, int] = {}
             isl_cap = 0
+            isl_pop_demand: Dict[str, float] | None = None
             if target_addrs is None or addr in target_addrs:
-                isl_stock, isl_cap = self._read_island_stock(addr)
+                isl_stock, isl_cap, isl_pop_demand = self._read_island_stock(addr)
 
             islands.append(
                 IslandState(
@@ -823,6 +861,7 @@ class AnnoMemoryReader:
                     is_underwater=is_underwater,
                     stock=isl_stock,
                     stock_capacity=isl_cap,
+                    live_pop_demand=isl_pop_demand,
                 )
             )
 
@@ -845,6 +884,7 @@ class AnnoMemoryReader:
                 self._cached_name_comps.clear()
                 self._hot_regions.clear()
                 self._known_regions.clear()
+                self._ignored_blds.clear()
                 self._last_scan_time = 0.0
                 self._last_full_scan_time = 0.0
             self._trigger_bg_rescan(incremental=False, fast=True)
