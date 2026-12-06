@@ -703,27 +703,35 @@ class AnnoMemoryReader:
                         if (is_active and base_ticks > 0 and eff_ticks > 0)
                         else 0.0
                     )
+                    pot_base = 1.0 if is_active else 0.0
                 elif comp_kind == "farm7":
                     # Farm7 (0x16B3070):
-                    # +0x18 = live productivity % (includes Eco-Balance & field coverage, e.g. 173 = 173%)
+                    # +0x18 = live productivity % (includes Eco-Balance bonus/debuff & field coverage)
                     # +0x1C = paused byte (1 = player paused)
                     is_paused = self._pm.read_bytes(comp_addr + 0x1C, 1)[0] != 0
                     prod_pct = self._pm.read_int(comp_addr + 0x18)
                     is_active = not is_paused
                     base_prod = (prod_pct / 100.0) if (is_active and prod_pct > 0) else 0.0
+                    pot_base = base_prod
                 else:
                     p1 = self._pm.read_float(comp_addr + off_p1)
                     p2 = self._pm.read_float(comp_addr + off_p2)
                     act_mult = self._pm.read_float(comp_addr + off_active)
                     is_active = act_mult > 0.01 and p1 > 0.01
                     base_prod = (p1 * p2 * act_mult) if is_active else 0.0
+                    pot_base = base_prod
             except Exception:
                 continue
 
-            item_boost = self._read_item_boost(bld_addr) if (is_active and base_prod > 0) else 0.0
+            item_boost = self._read_item_boost(bld_addr) if is_active else 0.0
             productivity = (
                 max(0.0, min(5.0, base_prod * (1.0 + item_boost)))
                 if (is_active and base_prod > 0)
+                else 0.0
+            )
+            potential_productivity = (
+                max(0.0, min(5.0, pot_base * (1.0 + item_boost)))
+                if (is_active and pot_base > 0)
                 else 0.0
             )
 
@@ -735,6 +743,7 @@ class AnnoMemoryReader:
                     productivity=productivity,
                     active=is_active,
                     building_name=bld_name,
+                    potential_productivity=potential_productivity,
                     base_prod_per_min=recipe[0] if recipe is not None else None,
                     inputs_per_min=recipe[1] if recipe is not None else None,
                 )
@@ -765,7 +774,10 @@ class AnnoMemoryReader:
 
             isl_buildings = buildings_by_island.get(addr, [])
             isl_fac_count = factory_counts_by_island.get(addr, 0)
-            if total_pop <= 0 and isl_fac_count <= 0:
+            n_comp = name_comps.get(addr)
+            # Keep any island owned by the human player (populated, has factories, OR already
+            # has a human-owned Kontor/Warehouse even before the first factory is built).
+            if total_pop <= 0 and isl_fac_count <= 0 and n_comp is None:
                 continue
 
             pop: Dict[str, int] = {}
@@ -776,7 +788,6 @@ class AnnoMemoryReader:
                         pop[tier_id] = val
 
             real_name = ""
-            n_comp = name_comps.get(addr)
             if n_comp is not None:
                 try:
                     real_name = self._read_msvc_wstring(n_comp + 0x10)

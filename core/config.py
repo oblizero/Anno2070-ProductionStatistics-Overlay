@@ -15,7 +15,7 @@ DEFAULT_CONFIG_PATH = ROOT_DIR / "config.json"
 @dataclass(frozen=True)
 class AppConfig:
     name: str = "anno2070-production-statistics-overlay"
-    version: str = "0.8.2-beta"
+    version: str = "0.8.3-beta"
     target_process: str = "Anno5.exe"
     hotkey: str = "Ctrl+Q"
     refresh_interval_ms: int = 2000

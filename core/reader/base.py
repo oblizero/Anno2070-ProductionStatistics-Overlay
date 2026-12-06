@@ -15,6 +15,9 @@ class BuildingInstance:
     productivity: float = 1.0  # 1.0 == 100%
     active: bool = True
     building_name: str = ""
+    # Max potential productivity when active (1.0 + item boosts, incl. Eco-Balance/fields for farms).
+    # When None, calculator defaults potential to `productivity`.
+    potential_productivity: float | None = None
     # Optional per-building recipe overrides (used for mod-added buildings like A.R.R.C. 2170
     # that have custom production rates or alternative raw-material inputs).
     base_prod_per_min: float | None = None

@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.8.3-beta] - 2026-12-06
+
+### Added
+- **Actual vs. Max Potential Production (`X / Y` + Orange Overlap Bar):** Production bar now renders max potential capacity in orange behind the green live production bar (excluding manually paused buildings, while accounting for equipped module buffs and Eco-Balance bonuses/debuffs), and the `Prod./min` column displays color-coded `X / Y` (green actual / orange potential).
+
+### Fixed
+- **Warehouse-Only Colonized Islands:** Newly settled Surface Islands and Underwater Plateaus that only have a Kontor/Warehouse (no factories or population yet) now appear in the island selector immediately, including their warehouse stock.
+
 ## [0.8.2-beta] - 2026-12-04
 
 ### Fixed

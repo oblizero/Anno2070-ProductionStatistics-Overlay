@@ -151,3 +151,58 @@ def test_global_balance_with_mock_reader() -> None:
     assert all(b.production_per_min <= 0 for b in global_bal[zero_idx:])
     zero_cons = [b.consumption_per_min for b in global_bal[zero_idx:]]
     assert zero_cons == sorted(zero_cons, reverse=True)
+
+
+def test_potential_production_excludes_paused_and_tracks_clogged_and_debuff() -> None:
+    db = load_database(apply_local_mod_overrides=False)
+    island = IslandState(
+        island_id="pot_test",
+        name="PotTest",
+        eco_balance=-250,  # 0.75x Eco-Balance debuff for eco-sensitive farms (tea)
+        buildings=[
+            # 1 active building modules smelter running at 50%, potential 125% (+25% item buff)
+            BuildingInstance(
+                good_id="building_modules",
+                count=1,
+                productivity=0.5,
+                potential_productivity=1.25,
+                active=True,
+            ),
+            # 1 clogged smelter (0% actual, 100% potential)
+            BuildingInstance(
+                good_id="building_modules",
+                count=1,
+                productivity=0.0,
+                potential_productivity=1.0,
+                active=True,
+            ),
+            # 1 manually paused smelter -> must NOT count toward potential
+            BuildingInstance(
+                good_id="building_modules",
+                count=1,
+                productivity=0.0,
+                potential_productivity=1.0,
+                active=False,
+            ),
+            # 1 tea farm under -250 Eco-Balance debuff (0.75x)
+            BuildingInstance(
+                good_id="tea",
+                count=1,
+                productivity=1.0,
+                potential_productivity=1.0,
+                active=True,
+            ),
+        ],
+    )
+    by_good = {b.good_id: b for b in calculate_island_balance(island, db, apply_eco_modifier=True)}
+    bm = by_good["building_modules"]
+    # Base rate 1.5/min: actual = 1.5 * 0.5 = 0.75; potential = 1.5 * (1.25 + 1.0) = 3.375
+    assert abs(bm.production_per_min - 0.75) < 1e-3
+    assert abs(bm.potential_production_per_min - 3.375) < 1e-3
+    assert bm.active_buildings == 2
+    assert bm.total_buildings == 3
+
+    tea = by_good["tea"]
+    # Base rate 1.5/min * 0.75 Eco debuff = 1.125 for both actual and potential
+    assert abs(tea.production_per_min - 1.125) < 1e-3
+    assert abs(tea.potential_production_per_min - 1.125) < 1e-3

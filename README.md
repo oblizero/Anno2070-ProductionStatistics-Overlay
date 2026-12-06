@@ -1,6 +1,6 @@
-# Anno 2070 — Production Statistics Overlay (v0.8.2 Beta)
+# Anno 2070 — Production Statistics Overlay (v0.8.3 Beta)
 
-[![Status](https://img.shields.io/badge/Status-v0.8.2%20Beta-f59e0b)](#features)
+[![Status](https://img.shields.io/badge/Status-v0.8.3%20Beta-f59e0b)](#features)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20(64--bit)-0ea5e9)](#requirements)
 [![Game](https://img.shields.io/badge/Anno%202070-Deep%20Ocean%20%2B%20A.R.R.C.%202170-22c55e)](#features)
 [![License](https://img.shields.io/badge/License-MIT-a78bfa)](#legal--license)

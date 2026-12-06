@@ -51,13 +51,13 @@ def test_clickable_column_header_sorting() -> None:
     # 1st click on Prod./min (col 2) -> descending (▼)
     w._on_header_clicked(2)
     assert "▼" in w.table.horizontalHeaderItem(2).text()
-    prods_desc = [float(w.table.item(r, 2).text()) for r in range(w.table.rowCount())]
+    prods_desc = [float(w.table.cellWidget(r, 2)._actual) for r in range(w.table.rowCount())]
     assert prods_desc == sorted(prods_desc, reverse=True)
 
     # 2nd click on Prod./min -> ascending (▲)
     w._on_header_clicked(2)
     assert "▲" in w.table.horizontalHeaderItem(2).text()
-    prods_asc = [float(w.table.item(r, 2).text()) for r in range(w.table.rowCount())]
+    prods_asc = [float(w.table.cellWidget(r, 2)._actual) for r in range(w.table.rowCount())]
     assert prods_asc == sorted(prods_asc)
 
     # 3rd click -> back to default (no arrow)

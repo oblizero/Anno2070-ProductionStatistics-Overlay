@@ -33,6 +33,7 @@ class GoodBalance:
     net_per_min: float
     active_buildings: int
     total_buildings: int = 0
+    potential_production_per_min: float = 0.0
     stock: int = 0
     stock_capacity: int = 0
     producers: Tuple[BreakdownEntry, ...] = ()
@@ -82,6 +83,7 @@ def calculate_island_balance(
 ) -> List[GoodBalance]:
     """Calculate per-minute production, consumption, net balance, and grouped breakdown."""
     prod_totals: Dict[str, float] = {}
+    pot_totals: Dict[str, float] = {}
     cons_totals: Dict[str, float] = {}
     building_counts: Dict[str, int] = {}
     # good_id -> { (kind, label): [active_count, total_count, rate_per_min] }
@@ -130,6 +132,8 @@ def calculate_island_balance(
         bld_label = b.building_name or (good.building if good is not None else b.good_id)
         eco_sensitive = good.eco_sensitive if good is not None else False
         mult = (b.productivity * (eco_mult if eco_sensitive else 1.0)) if b.active else 0.0
+        pot_p = b.potential_productivity if b.potential_productivity is not None else b.productivity
+        pot_mult = (pot_p * (eco_mult if eco_sensitive else 1.0)) if b.active else 0.0
 
         base_prod = (
             b.base_prod_per_min
@@ -138,7 +142,9 @@ def calculate_island_balance(
         )
         if good is not None and base_prod > 0:
             output = b.count * base_prod * mult if b.active else 0.0
+            pot_output = b.count * base_prod * pot_mult if b.active else 0.0
             prod_totals[b.good_id] = prod_totals.get(b.good_id, 0.0) + output
+            pot_totals[b.good_id] = pot_totals.get(b.good_id, 0.0) + max(output, pot_output)
             if b.active:
                 building_counts[b.good_id] = building_counts.get(b.good_id, 0) + b.count
             grp = prod_groups.setdefault(b.good_id, {})
@@ -182,6 +188,7 @@ def calculate_island_balance(
         building_counts,
         prod_groups,
         cons_groups,
+        pot_totals=pot_totals,
         stock_totals=island.stock,
         stock_capacity=island.stock_capacity,
     )
@@ -194,6 +201,7 @@ def calculate_global_balance(
 ) -> List[GoodBalance]:
     """Aggregate production, consumption, stock, and grouped breakdowns across all islands."""
     prod_totals: Dict[str, float] = {}
+    pot_totals: Dict[str, float] = {}
     cons_totals: Dict[str, float] = {}
     building_counts: Dict[str, int] = {}
     stock_totals: Dict[str, int] = {}
@@ -211,6 +219,9 @@ def calculate_global_balance(
         ):
             prod_totals[item.good_id] = (
                 prod_totals.get(item.good_id, 0.0) + item.production_per_min
+            )
+            pot_totals[item.good_id] = (
+                pot_totals.get(item.good_id, 0.0) + item.potential_production_per_min
             )
             cons_totals[item.good_id] = (
                 cons_totals.get(item.good_id, 0.0) + item.consumption_per_min
@@ -250,6 +261,7 @@ def calculate_global_balance(
         building_counts,
         prod_groups,
         cons_groups,
+        pot_totals=pot_totals,
         stock_totals=stock_totals,
         stock_capacity=total_capacity,
     )
@@ -278,12 +290,15 @@ def _build_balance_list(
     building_counts: Dict[str, int],
     prod_groups: Dict[str, Dict[Tuple[str, str], List[float]]],
     cons_groups: Dict[str, Dict[Tuple[str, str], List[float]]],
+    pot_totals: Dict[str, float] | None = None,
     stock_totals: Dict[str, int] | None = None,
     stock_capacity: int = 0,
 ) -> List[GoodBalance]:
+    pots = pot_totals or {}
     stocks = stock_totals or {}
     active_ids = (
         set(prod_totals.keys())
+        | set(pots.keys())
         | set(cons_totals.keys())
         | {k for k, v in stocks.items() if v > 0 and k in db.goods}
     )
@@ -291,6 +306,7 @@ def _build_balance_list(
     for good_id in active_ids:
         good = db.goods[good_id]
         prod = round(prod_totals.get(good_id, 0.0), 3)
+        pot = round(max(prod, pots.get(good_id, 0.0)), 3)
         cons = round(cons_totals.get(good_id, 0.0), 3)
         prod_entries = _to_entries(prod_groups.get(good_id, {}))
         cons_entries = _to_entries(cons_groups.get(good_id, {}))
@@ -306,6 +322,7 @@ def _build_balance_list(
                 net_per_min=round(prod - cons, 3),
                 active_buildings=building_counts.get(good_id, 0),
                 total_buildings=total_blds,
+                potential_production_per_min=pot,
                 stock=stocks.get(good_id, 0),
                 stock_capacity=stock_capacity,
                 producers=prod_entries,

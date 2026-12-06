@@ -144,6 +144,56 @@ class ProductBadgeWidget(QWidget):
             event.accept()
 
 
+class ProdCellWidget(QWidget):
+    """Compact colored 'X / Y' production cell (green actual / orange max potential)."""
+
+    def __init__(
+        self,
+        actual: float,
+        potential: float,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(2, 0, 8, 0)
+        layout.setSpacing(0)
+        self._lbl = QLabel(self)
+        self._lbl.setFont(QFont("Bahnschrift", 12, QFont.Weight.DemiBold))
+        self._lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._lbl.setStyleSheet("background: transparent; border: none;")
+        layout.addWidget(self._lbl)
+        self._actual: float = -1.0
+        self._potential: float = -1.0
+        self.set_values(actual, potential)
+
+    @staticmethod
+    def _fmt(val: float) -> str:
+        return f"{val:.1f}" if val >= 100.0 else f"{val:.2f}"
+
+    def set_values(self, actual: float, potential: float) -> None:
+        a = max(0.0, actual)
+        p = max(a, potential)
+        if a == self._actual and p == self._potential:
+            return
+        self._actual = a
+        self._potential = p
+        a_str = self._fmt(a)
+        p_str = self._fmt(p)
+        if a <= 0.0 and p <= 0.0:
+            self._lbl.setText(
+                "<span style='color:#64748b;'>0.00 / 0.00</span>"
+            )
+        else:
+            a_col = "#4ade80" if a > 0.0 else "#94a3b8"
+            self._lbl.setText(
+                f"<span style='color:{a_col};'>{a_str}</span>"
+                f"<span style='color:#64748b;'> / </span>"
+                f"<span style='color:#fb923c;'>{p_str}</span>"
+            )
+        self.setToolTip(f"Actual: {a:.2f} t/min  |  Max Potential: {p:.2f} t/min")
+
+
 class StockCellWidget(QWidget):
     """Compact two-line stock readout: 'X / Y' on top and ETA ('~14m left' / 'Full ~8m') below."""
 
@@ -337,25 +387,38 @@ class DetailBreakdownWidget(QWidget):
 
 
 class BalanceBarWidget(QWidget):
-    """Futuristic dual telemetry bar comparing green Production against red Consumption."""
+    """Futuristic dual telemetry bar comparing Production (green over orange potential) vs Consumption (red)."""
 
     def __init__(
         self,
         production: float,
         consumption: float,
+        potential_production: float = 0.0,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.production = max(0.0, production)
+        self.potential_production = max(self.production, potential_production)
         self.consumption = max(0.0, consumption)
         self.setMinimumWidth(140)
         self.setMinimumHeight(40)
 
-    def set_values(self, production: float, consumption: float) -> None:
+    def set_values(
+        self,
+        production: float,
+        consumption: float,
+        potential_production: float | None = None,
+    ) -> None:
         new_p = max(0.0, production)
+        new_pot = max(new_p, potential_production if potential_production is not None else new_p)
         new_c = max(0.0, consumption)
-        if new_p != self.production or new_c != self.consumption:
+        if (
+            new_p != self.production
+            or new_pot != self.potential_production
+            or new_c != self.consumption
+        ):
             self.production = new_p
+            self.potential_production = new_pot
             self.consumption = new_c
             self.update()
 
@@ -375,7 +438,8 @@ class BalanceBarWidget(QWidget):
         y_prod = (h - (bar_h * 2 + gap)) // 2
         y_cons = y_prod + bar_h + gap
 
-        max_val = max(self.production, self.consumption, 0.001)
+        max_val = max(self.production, self.potential_production, self.consumption, 0.001)
+        pot_w = int(w * (self.potential_production / max_val))
         prod_w = int(w * (self.production / max_val))
         cons_w = int(w * (self.consumption / max_val))
 
@@ -396,7 +460,18 @@ class BalanceBarWidget(QWidget):
             tx = int(x0 + w * frac)
             painter.drawLine(tx, y_prod + 1, tx, y_cons + bar_h - 1)
 
-        # Green Production bar with horizontal glow gradient
+        # Orange Max Potential bar in the background of the Production track
+        if pot_w > 0:
+            mw = max(6, pot_w)
+            pot_path = QPainterPath()
+            pot_path.addRoundedRect(x0, y_prod, mw, bar_h, 4, 4)
+            pot_grad = QLinearGradient(x0, y_prod, x0 + mw, y_prod)
+            pot_grad.setColorAt(0.0, QColor("#c2410c"))
+            pot_grad.setColorAt(0.65, QColor("#f97316"))
+            pot_grad.setColorAt(1.0, QColor("#fdba74"))
+            painter.fillPath(pot_path, pot_grad)
+
+        # Green Actual Production bar overlapping the Orange Potential bar
         if prod_w > 0:
             pw = max(6, prod_w)
             p_path = QPainterPath()
