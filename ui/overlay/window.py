@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime
+import os
 import threading
 from typing import List
 
-from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEasingCurve, QPoint, QSize, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFont, QGuiApplication
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -70,6 +71,10 @@ class OverlayWindow(QWidget):
         self._last_row_ids: tuple[str, ...] | None = None
         self._expanded_goods: set[str] = set()
         self._row_to_good_id: dict[int, str] = {}
+        self._last_balances: dict[str, GoodBalance] = {}
+        self._detail_anims: dict[str, QVariantAnimation] = {}
+        self._pending_anim_expand: str | None = None
+        self._animate_details: bool = os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen"
         self._poll_in_flight: bool = False
         self._good_tiers = self.db.good_tier_levels()
         self._sort_col: int | None = None
@@ -93,10 +98,15 @@ class OverlayWindow(QWidget):
         self._timer.timeout.connect(self.refresh_data)
         self._timer.start(max(500, self.config.refresh_interval_ms))
 
-        # Lightweight header clock animation timer (120ms, only ticks when visible)
+        # Lightweight header clock animation timer (150ms, only repaints on visual change)
         self._clock_timer = QTimer(self)
         self._clock_timer.timeout.connect(self._tick_refresh_clock)
-        self._clock_timer.start(120)
+        self._clock_timer.start(150)
+
+        self._search_debounce = QTimer(self)
+        self._search_debounce.setSingleShot(True)
+        self._search_debounce.setInterval(80)
+        self._search_debounce.timeout.connect(self._on_filter_changed)
 
         if self.live_reader is not None and self.fallback_reader is None:
             # Show window immediately and run first memory scan in background
@@ -336,7 +346,7 @@ class OverlayWindow(QWidget):
         self.search_input.setPlaceholderText("Filter resource...")
         self.search_input.setClearButtonEnabled(True)
         self.search_input.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        self.search_input.textChanged.connect(self._on_filter_changed)
+        self.search_input.textChanged.connect(self._on_search_text_changed)
 
         controls.addWidget(self.btn_global, 0, Qt.AlignmentFlag.AlignBottom)
         controls.addWidget(island_col, 2)
@@ -356,7 +366,8 @@ class OverlayWindow(QWidget):
         self.table.setIconSize(QSize(40, 40))
         self.table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.table.cellClicked.connect(self._on_table_cell_clicked)
+        # Column 0 clicks are handled directly by ProductBadgeWidget.clicked (preventing
+        # duplicate press+release toggles from QTableWidget.cellClicked propagation).
         hdr = self.table.horizontalHeader()
         hdr.setSectionsClickable(True)
         hdr.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -780,40 +791,67 @@ class OverlayWindow(QWidget):
             (self.island_combo.itemData(i), self.island_combo.itemText(i))
             for i in range(self.island_combo.count())
         ]
-        if [(i, n) for i, n, _ in new_islands] != old_islands:
-            current_id_1 = self.island_combo.currentData()
-            current_id_2 = self.island_combo_2.currentData()
-            # Populate primary island selector first
-            self.island_combo.blockSignals(True)
-            self.island_combo.clear()
-            for isl_id, isl_name, is_uw in new_islands:
-                self.island_combo.addItem(get_island_zone_icon(is_uw), isl_name, isl_id)
-            target_id_1 = current_id_1 or self._last_snapshot.selected_island_id
-            idx1 = self.island_combo.findData(target_id_1) if target_id_1 else -1
-            if idx1 >= 0:
-                self.island_combo.setCurrentIndex(idx1)
-            elif self.island_combo.count() > 0:
-                self.island_combo.setCurrentIndex(0)
-            self.island_combo.blockSignals(False)
+        if [(i, n) for i, n, _ in new_islands] == old_islands:
+            return
 
-            # Populate secondary merge selector, defaulting to a different island than primary
-            chosen_id_1 = self.island_combo.currentData()
-            self.island_combo_2.blockSignals(True)
-            self.island_combo_2.clear()
-            for isl_id, isl_name, is_uw in new_islands:
-                self.island_combo_2.addItem(get_island_zone_icon(is_uw), isl_name, isl_id)
-            idx2 = self.island_combo_2.findData(current_id_2) if current_id_2 else -1
-            if idx2 >= 0:
-                self.island_combo_2.setCurrentIndex(idx2)
-            elif self.island_combo_2.count() > 1:
-                alt = next(
-                    (i for i in range(self.island_combo_2.count()) if self.island_combo_2.itemData(i) != chosen_id_1),
-                    0,
-                )
-                self.island_combo_2.setCurrentIndex(alt)
-            elif self.island_combo_2.count() > 0:
-                self.island_combo_2.setCurrentIndex(0)
-            self.island_combo_2.blockSignals(False)
+        new_ids = [i for i, _, _ in new_islands]
+        old_ids = [i for i, _ in old_islands]
+
+        # Fast in-place label update when the island IDs and order are unchanged (e.g. only
+        # population numbers ticked): never calls clear(), so dropdown scroll never resets!
+        if new_ids == old_ids and len(new_ids) > 0:
+            for combo in (self.island_combo, self.island_combo_2):
+                combo.blockSignals(True)
+                for idx, (_, isl_name, _) in enumerate(new_islands):
+                    if combo.itemText(idx) != isl_name:
+                        combo.setItemText(idx, isl_name)
+                combo.blockSignals(False)
+            return
+
+        # If the user currently has either island dropdown open and scrolling, defer full
+        # structural rebuild until the popup closes so navigation is never interrupted.
+        if self.island_combo.view().isVisible() or self.island_combo_2.view().isVisible():
+            return
+
+        current_id_1 = self.island_combo.currentData()
+        current_id_2 = self.island_combo_2.currentData()
+        # Populate primary island selector first
+        self.island_combo.blockSignals(True)
+        self.island_combo.clear()
+        for isl_id, isl_name, is_uw in new_islands:
+            self.island_combo.addItem(get_island_zone_icon(is_uw), isl_name, isl_id)
+        target_id_1 = current_id_1 or self._last_snapshot.selected_island_id
+        idx1 = self.island_combo.findData(target_id_1) if target_id_1 else -1
+        if idx1 >= 0:
+            self.island_combo.setCurrentIndex(idx1)
+        elif self.island_combo.count() > 0:
+            self.island_combo.setCurrentIndex(0)
+        self.island_combo.blockSignals(False)
+
+        # Populate secondary merge selector, defaulting to a different island than primary
+        chosen_id_1 = self.island_combo.currentData()
+        self.island_combo_2.blockSignals(True)
+        self.island_combo_2.clear()
+        for isl_id, isl_name, is_uw in new_islands:
+            self.island_combo_2.addItem(get_island_zone_icon(is_uw), isl_name, isl_id)
+        idx2 = self.island_combo_2.findData(current_id_2) if current_id_2 else -1
+        if idx2 >= 0:
+            self.island_combo_2.setCurrentIndex(idx2)
+        elif self.island_combo_2.count() > 1:
+            alt = next(
+                (i for i in range(self.island_combo_2.count()) if self.island_combo_2.itemData(i) != chosen_id_1),
+                0,
+            )
+            self.island_combo_2.setCurrentIndex(alt)
+        elif self.island_combo_2.count() > 0:
+            self.island_combo_2.setCurrentIndex(0)
+        self.island_combo_2.blockSignals(False)
+
+    def _on_search_text_changed(self) -> None:
+        if self._animate_details:
+            self._search_debounce.start()
+        else:
+            self._on_filter_changed()
 
     def _on_filter_changed(self) -> None:
         tier_active = bool(self.tier_combo.currentData())
@@ -829,11 +867,145 @@ class OverlayWindow(QWidget):
                 widget.style().polish(widget)
         self._render_table()
 
+    def _stop_detail_anim(self, good_id: str) -> None:
+        anim = self._detail_anims.pop(good_id, None)
+        if anim is not None:
+            anim.stop()
+            anim.deleteLater()
+
+    def _animate_detail_row(
+        self,
+        good_id: str,
+        detail_row: int,
+        start_h: int,
+        end_h: int,
+        duration_ms: int,
+        easing: QEasingCurve.Type,
+        on_finished=None,
+    ) -> None:
+        self._stop_detail_anim(good_id)
+        anim = QVariantAnimation(self)
+        anim.setDuration(duration_ms)
+        anim.setStartValue(start_h)
+        anim.setEndValue(end_h)
+        anim.setEasingCurve(easing)
+
+        def _on_val(val) -> None:
+            if 0 <= detail_row < self.table.rowCount():
+                self.table.setRowHeight(detail_row, max(0, int(val)))
+
+        def _on_done() -> None:
+            self._detail_anims.pop(good_id, None)
+            anim.deleteLater()
+            if on_finished is not None:
+                on_finished()
+
+        anim.valueChanged.connect(_on_val)
+        anim.finished.connect(_on_done)
+        self._detail_anims[good_id] = anim
+        anim.start()
+
+    def _sync_layout_sig_after_toggle(self) -> None:
+        if self._last_row_ids is not None:
+            self._last_row_ids = tuple(
+                (gid, gid in self._expanded_goods) for gid, _ in self._last_row_ids
+            )
+        self._last_render_key = None
+
     def _toggle_good_expanded(self, good_id: str) -> None:
+        good_row = next(
+            (r for r, gid in self._row_to_good_id.items() if gid == good_id),
+            None,
+        )
         if good_id in self._expanded_goods:
-            self._expanded_goods.remove(good_id)
-        else:
+            if good_row is not None and (good_row + 1) < self.table.rowCount():
+                detail_row = good_row + 1
+                badge = self.table.cellWidget(good_row, 0)
+                if isinstance(badge, ProductBadgeWidget):
+                    badge.set_expanded(False)
+
+                def _finish_collapse() -> None:
+                    # Re-resolve current row index in case another row toggled concurrently
+                    cur_good_row = next(
+                        (r for r, gid in self._row_to_good_id.items() if gid == good_id),
+                        None,
+                    )
+                    self._expanded_goods.discard(good_id)
+                    if cur_good_row is not None and (cur_good_row + 1) < self.table.rowCount():
+                        d_row = cur_good_row + 1
+                        self.table.removeRow(d_row)
+                        self._row_to_good_id = {
+                            (r - 1 if r > d_row else r): gid
+                            for r, gid in self._row_to_good_id.items()
+                        }
+                        self._sync_layout_sig_after_toggle()
+                    else:
+                        self._last_render_key = None
+                        self._last_row_ids = None
+                        self._render_table()
+
+                if self._animate_details:
+                    cur_h = self.table.rowHeight(detail_row)
+                    if cur_h > 2:
+                        self._animate_detail_row(
+                            good_id=good_id,
+                            detail_row=detail_row,
+                            start_h=cur_h,
+                            end_h=0,
+                            duration_ms=155,
+                            easing=QEasingCurve.Type.InCubic,
+                            on_finished=_finish_collapse,
+                        )
+                        return
+                self._stop_detail_anim(good_id)
+                _finish_collapse()
+                return
+
+            self._stop_detail_anim(good_id)
+            self._expanded_goods.discard(good_id)
+            self._last_render_key = None
+            self._last_row_ids = None
+            self._render_table()
+            return
+
+        # Expanding: insert only 1 detail row in-place (zero rebuild of existing table rows!)
+        self._stop_detail_anim(good_id)
+        bal = self._last_balances.get(good_id)
+        if good_row is not None and bal is not None:
+            badge = self.table.cellWidget(good_row, 0)
+            if isinstance(badge, ProductBadgeWidget):
+                badge.set_expanded(True)
+            detail_row = good_row + 1
+            detail = DetailBreakdownWidget(
+                producers=bal.producers,
+                consumers=bal.consumers,
+            )
+            target_h = detail.preferred_height()
+            self.table.insertRow(detail_row)
+            self.table.setSpan(detail_row, 0, 1, 6)
+            self.table.setCellWidget(detail_row, 0, detail)
             self._expanded_goods.add(good_id)
+            self._row_to_good_id = {
+                (r + 1 if r >= detail_row else r): gid
+                for r, gid in self._row_to_good_id.items()
+            }
+            self._sync_layout_sig_after_toggle()
+            if self._animate_details:
+                self.table.setRowHeight(detail_row, 1)
+                self._animate_detail_row(
+                    good_id=good_id,
+                    detail_row=detail_row,
+                    start_h=1,
+                    end_h=target_h,
+                    duration_ms=185,
+                    easing=QEasingCurve.Type.OutCubic,
+                )
+            else:
+                self.table.setRowHeight(detail_row, target_h)
+            return
+
+        self._expanded_goods.add(good_id)
+        self._pending_anim_expand = good_id if self._animate_details else None
         self._last_render_key = None
         self._last_row_ids = None
         self._render_table()
@@ -1053,7 +1225,7 @@ class OverlayWindow(QWidget):
         self._render_table()
 
     def _render_table(self) -> None:
-        if not self._last_snapshot:
+        if not self._last_snapshot or self._detail_anims:
             return
 
         is_live = self._last_snapshot.source == "live"
@@ -1125,6 +1297,7 @@ class OverlayWindow(QWidget):
             }
             balances.sort(key=key_map[self._sort_col], reverse=self._sort_desc)
 
+        self._last_balances = {b.good_id: b for b in balances}
         render_key = tuple(
             (
                 b.good_id,
@@ -1147,17 +1320,20 @@ class OverlayWindow(QWidget):
             return
         self._last_render_key = render_key
 
-        row_ids = tuple(b.good_id for b in balances)
+        layout_sig = tuple((b.good_id, b.good_id in self._expanded_goods) for b in balances)
         bold_font = QFont("Bahnschrift", 13, QFont.Weight.Bold)
-        has_expanded = any(b.good_id in self._expanded_goods for b in balances)
+        total_rows = len(balances) + sum(
+            1 for b in balances if b.good_id in self._expanded_goods
+        )
 
-        # Fast in-place update when no rows are expanded and row order is unchanged
+        # Fast in-place update whenever row order & expanded set are unchanged (EVEN when
+        # detail panels are open — prevents destroying/recreating 200+ widgets every 2s!)
         if (
-            not has_expanded
-            and row_ids == self._last_row_ids
-            and self.table.rowCount() == len(balances)
+            layout_sig == self._last_row_ids
+            and self.table.rowCount() == total_rows
         ):
-            for row, item in enumerate(balances):
+            row = 0
+            for item in balances:
                 badge = self.table.cellWidget(row, 0)
                 if isinstance(badge, ProductBadgeWidget):
                     badge.set_counts(item.active_buildings, item.total_buildings)
@@ -1183,10 +1359,13 @@ class OverlayWindow(QWidget):
                     )
                 sign = "+" if item.net_per_min > 0 else ""
                 net_item = self.table.item(row, 4)
-                net_item.setText(f"{sign}{item.net_per_min:.2f}")
-                net_item.setForeground(
-                    QColor("#4ade80") if item.net_per_min >= 0 else QColor("#f87171")
-                )
+                if net_item is not None:
+                    net_txt = f"{sign}{item.net_per_min:.2f}"
+                    if net_item.text() != net_txt:
+                        net_item.setText(net_txt)
+                    net_item.setForeground(
+                        QColor("#4ade80") if item.net_per_min >= 0 else QColor("#f87171")
+                    )
                 stk_w = self.table.cellWidget(row, 5)
                 if isinstance(stk_w, StockCellWidget):
                     stk_w.set_values(
@@ -1195,13 +1374,22 @@ class OverlayWindow(QWidget):
                         item.net_per_min,
                         item.consumption_per_min,
                     )
+                row += 1
+                if item.good_id in self._expanded_goods:
+                    cur_detail = self.table.cellWidget(row, 0)
+                    new_key = (item.producers, item.consumers)
+                    if not isinstance(cur_detail, DetailBreakdownWidget) or cur_detail.data_key != new_key:
+                        detail = DetailBreakdownWidget(
+                            producers=item.producers,
+                            consumers=item.consumers,
+                        )
+                        self.table.setCellWidget(row, 0, detail)
+                        self.table.setRowHeight(row, detail.preferred_height())
+                    row += 1
             return
 
-        self._last_row_ids = None if has_expanded else row_ids
+        self._last_row_ids = layout_sig
         self._row_to_good_id.clear()
-        total_rows = len(balances) + sum(
-            1 for b in balances if b.good_id in self._expanded_goods
-        )
 
         scroll_val = self.table.verticalScrollBar().value()
         self.table.setUpdatesEnabled(False)
@@ -1209,6 +1397,7 @@ class OverlayWindow(QWidget):
         self.table.clearContents()
         self.table.setRowCount(total_rows)
 
+        anim_expand_target: tuple[str, int, int] | None = None
         row = 0
         for item in balances:
             is_expanded = item.good_id in self._expanded_goods
@@ -1272,13 +1461,30 @@ class OverlayWindow(QWidget):
                     producers=item.producers,
                     consumers=item.consumers,
                 )
+                target_h = detail.preferred_height()
                 self.table.setSpan(row, 0, 1, 6)
                 self.table.setCellWidget(row, 0, detail)
-                self.table.setRowHeight(row, detail.preferred_height())
+                if self._pending_anim_expand == item.good_id and self._animate_details:
+                    self.table.setRowHeight(row, 1)
+                    anim_expand_target = (item.good_id, row, target_h)
+                    self._pending_anim_expand = None
+                else:
+                    self.table.setRowHeight(row, target_h)
                 row += 1
 
         self.table.verticalScrollBar().setValue(scroll_val)
         self.table.setUpdatesEnabled(True)
+
+        if anim_expand_target is not None:
+            gid, d_row, d_h = anim_expand_target
+            self._animate_detail_row(
+                good_id=gid,
+                detail_row=d_row,
+                start_h=1,
+                end_h=d_h,
+                duration_ms=190,
+                easing=QEasingCurve.Type.OutCubic,
+            )
 
     def _clamp_to_screen(self, pos: QPoint) -> QPoint:
         """Keep the overlay window completely inside the active monitor's available area."""

@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Smooth Detail Expand/Collapse Animation:** Expanding or collapsing a resource breakdown row now smoothly animates open (`OutCubic`) and closed (`InCubic`) instead of snapping abruptly.
+
+### Fixed
+- **Island Dropdown Scroll Reset:** Update island labels in-place (`setItemText`) when only population numbers change and defer structural rebuilds while either island dropdown popup is open, so live refreshes never reset the island list scroll during navigation.
+
+### Performance
+- **Native QPainter Table Cells (7.6× Faster Rebuild):** Replaced child `QLabel`/HTML/`setStyleSheet()` trees in `ProductBadgeWidget`, `ProdCellWidget`, `ConsCellWidget`, and `StockCellWidget` with pure native `QPainter` rendering — cutting full table rebuild time (used on `+ Merge`, island switches, tier filters, and search) from ~255 ms down to ~33 ms.
+- **Instant Single-Row Detail Toggle & Zero Refresh Stutter:** Expanding/collapsing a detail row now uses `insertRow`/`removeRow` (zero table rebuild), enabled in-place updates even when details are open, stopped idle `RefreshIndicatorWidget` DWM repaints, added 80ms search debounce, and improved background-scan GIL yielding.
+
 ## [0.9.0-beta] - 2026-12-06
 
 ### Added

@@ -20,8 +20,16 @@ _CATEGORY_ACCENT = {
 }
 
 
+_FONT_BADGE_NAME = QFont("Bahnschrift", 13, QFont.Weight.DemiBold)
+_FONT_BADGE_CAT = QFont("Bahnschrift", 8, QFont.Weight.Normal)
+_FONT_BADGE_COUNT = QFont("Bahnschrift", 11, QFont.Weight.Bold)
+_FONT_BADGE_CHEV = QFont("Segoe UI", 12, QFont.Weight.Bold)
+_FONT_CELL_NUM = QFont("Bahnschrift", 12, QFont.Weight.DemiBold)
+_FONT_CELL_ETA = QFont("Bahnschrift", 9, QFont.Weight.Normal)
+
+
 class ProductBadgeWidget(QWidget):
-    """Clickable sci-fi HUD card showing icon, resource name, category, building count, and expand chevron."""
+    """Clickable sci-fi HUD card rendered via native QPainter (zero child QLabels/QSS)."""
 
     clicked = Signal()
 
@@ -38,214 +46,238 @@ class ProductBadgeWidget(QWidget):
         super().__init__(parent)
         self.setObjectName("ProductBadge")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        accent = _CATEGORY_ACCENT.get(category, "#38bdf8")
-
-        outer = QHBoxLayout(self)
-        outer.setContentsMargins(6, 4, 8, 4)
-        outer.setSpacing(0)
-
-        border_col = "#38bdf8" if expanded else "rgba(56, 189, 248, 85)"
-        card = QWidget(self)
-        card.setObjectName("ProductCard")
-        card.setStyleSheet(
-            f"""
-            #ProductCard {{
-                background: qlineargradient(
-                    x1:0, y1:0, x2:1, y2:0,
-                    stop:0 rgba(17, 38, 62, 235),
-                    stop:1 rgba(11, 25, 42, 224)
-                );
-                border: 1px solid {border_col};
-                border-left: 3px solid {accent};
-                border-radius: 6px;
-            }}
-            """
-        )
-        outer.addWidget(card)
-
-        layout = QHBoxLayout(card)
-        layout.setContentsMargins(8, 3, 8, 3)
-        layout.setSpacing(8)
-
-        icon_lbl = QLabel(card)
-        icon_lbl.setPixmap(icon.pixmap(40, 40))
-        icon_lbl.setFixedSize(40, 40)
-        icon_lbl.setStyleSheet("background: transparent; border: none;")
-
-        # Inline building count pill directly between resource icon and resource name
-        self._count_lbl = QLabel(card)
-        self._count_lbl.setFont(QFont("Bahnschrift", 11, QFont.Weight.Bold))
-        self._count_lbl.setFixedWidth(40)
-        self._count_lbl.setFixedHeight(24)
-        self._count_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._pixmap = icon.pixmap(40, 40)
+        self._label = label
+        self._category = category.upper() if category else ""
+        self._accent = QColor(_CATEGORY_ACCENT.get(category, "#38bdf8"))
+        self._expanded = expanded
+        self._active = active_buildings
+        self._total = max(active_buildings, total_buildings or active_buildings)
+        self._count_text = "—"
+        self._count_fg = QColor("#475569")
+        self._count_bg = QColor(15, 23, 42, 95)
+        self._count_border = QColor(71, 85, 105, 65)
+        self._last_counts: tuple[int, int] | None = None
         self.set_counts(active_buildings, total_buildings or active_buildings)
 
-        text_box = QVBoxLayout()
-        text_box.setContentsMargins(0, 0, 0, 0)
-        text_box.setSpacing(0)
-
-        name_lbl = QLabel(label, card)
-        name_lbl.setFont(QFont("Bahnschrift", 13, QFont.Weight.DemiBold))
-        name_lbl.setStyleSheet(
-            "color: #f8fafc; background: transparent; border: none; letter-spacing: 0.3px;"
-        )
-        text_box.addWidget(name_lbl)
-
-        if category:
-            cat_lbl = QLabel(category.upper(), card)
-            cat_lbl.setFont(QFont("Bahnschrift", 8, QFont.Weight.Normal))
-            cat_lbl.setStyleSheet(
-                f"color: {accent}; background: transparent; border: none; letter-spacing: 0.9px;"
-            )
-            text_box.addWidget(cat_lbl)
-
-        chevron = QLabel("▾" if expanded else "▸", card)
-        chevron.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
-        chevron.setStyleSheet(
-            f"color: {'#38bdf8' if expanded else '#64748b'}; background: transparent; border: none;"
-        )
-        chevron.setFixedWidth(16)
-        chevron.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        layout.addWidget(icon_lbl)
-        layout.addWidget(self._count_lbl)
-        layout.addLayout(text_box)
-        layout.addStretch()
-        layout.addWidget(chevron)
+    def set_expanded(self, expanded: bool) -> None:
+        if self._expanded != expanded:
+            self._expanded = expanded
+            self.update()
 
     def set_counts(self, active_buildings: int, total_buildings: int) -> None:
         tot = max(active_buildings, total_buildings)
+        key = (active_buildings, tot)
+        if key == self._last_counts:
+            return
+        self._last_counts = key
+        self._active = active_buildings
+        self._total = tot
         if tot <= 0:
-            self._count_lbl.setText("—")
-            self._count_lbl.setStyleSheet(
-                "color: #475569; background: rgba(15, 23, 42, 95); "
-                "border: 1px solid rgba(71, 85, 105, 65); border-radius: 4px;"
-            )
-            self._count_lbl.setToolTip("No production buildings on selected scope.")
+            self._count_text = "—"
+            self._count_fg = QColor("#475569")
+            self._count_bg = QColor(15, 23, 42, 95)
+            self._count_border = QColor(71, 85, 105, 65)
+            self.setToolTip("No production buildings on selected scope.")
         elif active_buildings < tot:
-            self._count_lbl.setText(f"{active_buildings}/{tot}")
-            self._count_lbl.setStyleSheet(
-                "color: #fbbf24; background: rgba(120, 53, 15, 165); "
-                "border: 1px solid rgba(245, 158, 11, 180); border-radius: 4px;"
-            )
+            self._count_text = f"{active_buildings}/{tot}"
+            self._count_fg = QColor("#fbbf24")
+            self._count_bg = QColor(120, 53, 15, 165)
+            self._count_border = QColor(245, 158, 11, 180)
             paused = tot - active_buildings
-            self._count_lbl.setToolTip(f"{active_buildings} active / {tot} total ({paused} paused).")
+            self.setToolTip(f"{active_buildings} active / {tot} total ({paused} paused).")
         else:
-            self._count_lbl.setText(str(active_buildings))
-            self._count_lbl.setStyleSheet(
-                "color: #7dd3fc; background: rgba(12, 46, 74, 175); "
-                "border: 1px solid rgba(56, 189, 248, 110); border-radius: 4px;"
+            self._count_text = str(active_buildings)
+            self._count_fg = QColor("#7dd3fc")
+            self._count_bg = QColor(12, 46, 74, 175)
+            self._count_border = QColor(56, 189, 248, 110)
+            self.setToolTip(f"{active_buildings} active buildings.")
+        self.update()
+
+    def paintEvent(self, event) -> None:  # type: ignore[override]
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        x0, y0 = 6.0, 4.0
+        cw = max(10.0, self.width() - 14.0)
+        ch = max(10.0, self.height() - 8.0)
+
+        # Card background gradient + rounded border
+        card_path = QPainterPath()
+        card_path.addRoundedRect(x0, y0, cw, ch, 6.0, 6.0)
+        grad = QLinearGradient(x0, y0, x0 + cw, y0)
+        grad.setColorAt(0.0, QColor(17, 38, 62, 235))
+        grad.setColorAt(1.0, QColor(11, 25, 42, 224))
+        painter.fillPath(card_path, grad)
+
+        border_col = QColor("#38bdf8") if self._expanded else QColor(56, 189, 248, 85)
+        painter.setPen(QPen(border_col, 1.0))
+        painter.drawPath(card_path)
+
+        # Left category accent stripe
+        painter.save()
+        painter.setClipPath(card_path)
+        painter.fillRect(QRectF(x0, y0, 3.0, ch), self._accent)
+        painter.restore()
+
+        # Resource icon (40x40)
+        ix = int(x0 + 9)
+        iy = int(y0 + (ch - 40) / 2)
+        painter.drawPixmap(ix, iy, 40, 40, self._pixmap)
+
+        # Inline building count pill (40x24)
+        px = ix + 48.0
+        py = y0 + (ch - 24.0) / 2.0
+        pill = QPainterPath()
+        pill.addRoundedRect(px, py, 40.0, 24.0, 4.0, 4.0)
+        painter.fillPath(pill, self._count_bg)
+        painter.setPen(QPen(self._count_border, 1.0))
+        painter.drawPath(pill)
+        painter.setFont(_FONT_BADGE_COUNT)
+        painter.setPen(self._count_fg)
+        painter.drawText(QRectF(px, py, 40.0, 24.0), Qt.AlignmentFlag.AlignCenter, self._count_text)
+
+        # Resource name + category
+        tx = px + 48.0
+        tw = max(20.0, (x0 + cw) - tx - 24.0)
+        if self._category:
+            painter.setFont(_FONT_BADGE_NAME)
+            painter.setPen(QColor("#f8fafc"))
+            painter.drawText(
+                QRectF(tx, y0 + 5.0, tw, 24.0),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                self._label,
             )
-            self._count_lbl.setToolTip(f"{active_buildings} active buildings.")
+            painter.setFont(_FONT_BADGE_CAT)
+            painter.setPen(self._accent)
+            painter.drawText(
+                QRectF(tx, y0 + 28.0, tw, 16.0),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                self._category,
+            )
+        else:
+            painter.setFont(_FONT_BADGE_NAME)
+            painter.setPen(QColor("#f8fafc"))
+            painter.drawText(
+                QRectF(tx, y0, tw, ch),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                self._label,
+            )
+
+        # Expand/collapse chevron
+        painter.setFont(_FONT_BADGE_CHEV)
+        painter.setPen(QColor("#38bdf8") if self._expanded else QColor("#64748b"))
+        painter.drawText(
+            QRectF(x0 + cw - 22.0, y0, 18.0, ch),
+            Qt.AlignmentFlag.AlignCenter,
+            "▾" if self._expanded else "▸",
+        )
+        painter.end()
 
     def mousePressEvent(self, event) -> None:  # type: ignore[override]
         if event.button() == Qt.MouseButton.LeftButton:
             self.clicked.emit()
             event.accept()
 
+    def mouseReleaseEvent(self, event) -> None:  # type: ignore[override]
+        if event.button() == Qt.MouseButton.LeftButton:
+            event.accept()
 
-class ProdCellWidget(QWidget):
+    def mouseDoubleClickEvent(self, event) -> None:  # type: ignore[override]
+        if event.button() == Qt.MouseButton.LeftButton:
+            event.accept()
+
+
+class _DualRateCellWidget(QWidget):
+    """Base native-QPainter 'X / Y' colored rate cell (zero QLabels/HTML/QSS)."""
+
+    def __init__(
+        self,
+        actual: float,
+        potential: float,
+        actual_hex: str,
+        potential_hex: str,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self._actual_col = QColor(actual_hex)
+        self._pot_col = QColor(potential_hex)
+        self._muted_col = QColor("#64748b")
+        self._zero_act_col = QColor("#94a3b8")
+        self._actual: float = -1.0
+        self._potential: float = -1.0
+        self._a_str = "0.00"
+        self._p_str = "0.00"
+        self.set_values(actual, potential)
+
+    @staticmethod
+    def _fmt(val: float) -> str:
+        return f"{val:.1f}" if val >= 100.0 else f"{val:.2f}"
+
+    def set_values(self, actual: float, potential: float) -> None:
+        a = max(0.0, actual)
+        p = max(a, potential)
+        if a == self._actual and p == self._potential:
+            return
+        self._actual = a
+        self._potential = p
+        self._a_str = self._fmt(a)
+        self._p_str = self._fmt(p)
+        self.setToolTip(f"Actual: {a:.2f} t/min  |  Max Potential: {p:.2f} t/min")
+        self.update()
+
+    def paintEvent(self, event) -> None:  # type: ignore[override]
+        painter = QPainter(self)
+        painter.setFont(_FONT_CELL_NUM)
+        fm = painter.fontMetrics()
+        h = self.height()
+        right = self.width() - 8
+
+        if self._actual <= 0.0 and self._potential <= 0.0:
+            painter.setPen(self._muted_col)
+            painter.drawText(
+                QRectF(2, 0, right - 2, h),
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                "0.00 / 0.00",
+            )
+            painter.end()
+            return
+
+        sep = " / "
+        pw = fm.horizontalAdvance(self._p_str)
+        sw = fm.horizontalAdvance(sep)
+        aw = fm.horizontalAdvance(self._a_str)
+
+        px = right - pw
+        sx = px - sw
+        ax = sx - aw
+
+        painter.setPen(self._actual_col if self._actual > 0.0 else self._zero_act_col)
+        painter.drawText(QRectF(ax, 0, aw + 2, h), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self._a_str)
+        painter.setPen(self._muted_col)
+        painter.drawText(QRectF(sx, 0, sw + 2, h), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, sep)
+        painter.setPen(self._pot_col)
+        painter.drawText(QRectF(px, 0, pw + 2, h), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self._p_str)
+        painter.end()
+
+
+class ProdCellWidget(_DualRateCellWidget):
     """Compact colored 'X / Y' production cell (green actual / orange max potential)."""
 
-    def __init__(
-        self,
-        actual: float,
-        potential: float,
-        parent: QWidget | None = None,
-    ) -> None:
-        super().__init__(parent)
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(2, 0, 8, 0)
-        layout.setSpacing(0)
-        self._lbl = QLabel(self)
-        self._lbl.setFont(QFont("Bahnschrift", 12, QFont.Weight.DemiBold))
-        self._lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self._lbl.setStyleSheet("background: transparent; border: none;")
-        layout.addWidget(self._lbl)
-        self._actual: float = -1.0
-        self._potential: float = -1.0
-        self.set_values(actual, potential)
-
-    @staticmethod
-    def _fmt(val: float) -> str:
-        return f"{val:.1f}" if val >= 100.0 else f"{val:.2f}"
-
-    def set_values(self, actual: float, potential: float) -> None:
-        a = max(0.0, actual)
-        p = max(a, potential)
-        if a == self._actual and p == self._potential:
-            return
-        self._actual = a
-        self._potential = p
-        a_str = self._fmt(a)
-        p_str = self._fmt(p)
-        if a <= 0.0 and p <= 0.0:
-            self._lbl.setText(
-                "<span style='color:#64748b;'>0.00 / 0.00</span>"
-            )
-        else:
-            a_col = "#4ade80" if a > 0.0 else "#94a3b8"
-            self._lbl.setText(
-                f"<span style='color:{a_col};'>{a_str}</span>"
-                f"<span style='color:#64748b;'> / </span>"
-                f"<span style='color:#fb923c;'>{p_str}</span>"
-            )
-        self.setToolTip(f"Actual: {a:.2f} t/min  |  Max Potential: {p:.2f} t/min")
+    def __init__(self, actual: float, potential: float, parent: QWidget | None = None) -> None:
+        super().__init__(actual, potential, "#4ade80", "#fb923c", parent)
 
 
-class ConsCellWidget(QWidget):
+class ConsCellWidget(_DualRateCellWidget):
     """Compact colored 'X / Y' consumption cell (red actual / purple max potential)."""
 
-    def __init__(
-        self,
-        actual: float,
-        potential: float,
-        parent: QWidget | None = None,
-    ) -> None:
-        super().__init__(parent)
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(2, 0, 8, 0)
-        layout.setSpacing(0)
-        self._lbl = QLabel(self)
-        self._lbl.setFont(QFont("Bahnschrift", 12, QFont.Weight.DemiBold))
-        self._lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self._lbl.setStyleSheet("background: transparent; border: none;")
-        layout.addWidget(self._lbl)
-        self._actual: float = -1.0
-        self._potential: float = -1.0
-        self.set_values(actual, potential)
-
-    @staticmethod
-    def _fmt(val: float) -> str:
-        return f"{val:.1f}" if val >= 100.0 else f"{val:.2f}"
-
-    def set_values(self, actual: float, potential: float) -> None:
-        a = max(0.0, actual)
-        p = max(a, potential)
-        if a == self._actual and p == self._potential:
-            return
-        self._actual = a
-        self._potential = p
-        a_str = self._fmt(a)
-        p_str = self._fmt(p)
-        if a <= 0.0 and p <= 0.0:
-            self._lbl.setText(
-                "<span style='color:#64748b;'>0.00 / 0.00</span>"
-            )
-        else:
-            a_col = "#f87171" if a > 0.0 else "#94a3b8"
-            self._lbl.setText(
-                f"<span style='color:{a_col};'>{a_str}</span>"
-                f"<span style='color:#64748b;'> / </span>"
-                f"<span style='color:#a855f7;'>{p_str}</span>"
-            )
-        self.setToolTip(f"Actual: {a:.2f} t/min  |  Max Potential: {p:.2f} t/min")
+    def __init__(self, actual: float, potential: float, parent: QWidget | None = None) -> None:
+        super().__init__(actual, potential, "#f87171", "#a855f7", parent)
 
 
 class StockCellWidget(QWidget):
-    """Compact two-line stock readout: 'X / Y' on top and ETA ('~14m left' / 'Full ~8m') below."""
+    """Compact two-line native-QPainter stock readout: 'X / Y' on top and ETA below."""
 
     def __init__(
         self,
@@ -257,21 +289,11 @@ class StockCellWidget(QWidget):
     ) -> None:
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(6, 6, 12, 6)
-        layout.setSpacing(1)
-        layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)
-
-        self._main_lbl = QLabel(self)
-        self._main_lbl.setFont(QFont("Bahnschrift", 12, QFont.Weight.DemiBold))
-        self._main_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-
-        self._eta_lbl = QLabel(self)
-        self._eta_lbl.setFont(QFont("Bahnschrift", 9, QFont.Weight.Normal))
-        self._eta_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-
-        layout.addWidget(self._main_lbl)
-        layout.addWidget(self._eta_lbl)
+        self._key: tuple | None = None
+        self._main_text = "—"
+        self._main_col = QColor("#64748b")
+        self._eta_text = ""
+        self._eta_col = QColor("#64748b")
         self.set_values(stock, capacity, net_per_min, consumption_per_min)
 
     def set_values(
@@ -281,30 +303,55 @@ class StockCellWidget(QWidget):
         net_per_min: float,
         consumption_per_min: float,
     ) -> None:
-        if capacity <= 0:
-            self._main_lbl.setText("—")
-            self._main_lbl.setStyleSheet("color: #64748b; background: transparent; border: none;")
-            self._eta_lbl.setText("")
-            self._eta_lbl.setVisible(False)
+        eta_txt, eta_col = format_stock_eta(stock, capacity, net_per_min) if capacity > 0 else ("", "#64748b")
+        key = (stock, capacity, eta_txt, consumption_per_min > 0)
+        if key == self._key:
             return
-
-        self._main_lbl.setText(f"{stock} / {capacity}")
-        if stock >= capacity:
-            main_col = "#38bdf8"
-        elif stock == 0 and consumption_per_min > 0:
-            main_col = "#f87171"
+        self._key = key
+        if capacity <= 0:
+            self._main_text = "—"
+            self._main_col = QColor("#64748b")
+            self._eta_text = ""
         else:
-            main_col = "#e2e8f0"
-        self._main_lbl.setStyleSheet(f"color: {main_col}; background: transparent; border: none;")
+            self._main_text = f"{stock} / {capacity}"
+            if stock >= capacity:
+                self._main_col = QColor("#38bdf8")
+            elif stock == 0 and consumption_per_min > 0:
+                self._main_col = QColor("#f87171")
+            else:
+                self._main_col = QColor("#e2e8f0")
+            self._eta_text = eta_txt
+            self._eta_col = QColor(eta_col)
+        self.update()
 
-        eta_txt, eta_col = format_stock_eta(stock, capacity, net_per_min)
-        if eta_txt:
-            self._eta_lbl.setText(eta_txt)
-            self._eta_lbl.setStyleSheet(f"color: {eta_col}; background: transparent; border: none;")
-            self._eta_lbl.setVisible(True)
+    def paintEvent(self, event) -> None:  # type: ignore[override]
+        painter = QPainter(self)
+        w = self.width() - 12
+        h = self.height()
+        if self._eta_text:
+            painter.setFont(_FONT_CELL_NUM)
+            painter.setPen(self._main_col)
+            painter.drawText(
+                QRectF(4, 10, w - 4, 22),
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                self._main_text,
+            )
+            painter.setFont(_FONT_CELL_ETA)
+            painter.setPen(self._eta_col)
+            painter.drawText(
+                QRectF(4, 33, w - 4, 16),
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                self._eta_text,
+            )
         else:
-            self._eta_lbl.setText("")
-            self._eta_lbl.setVisible(False)
+            painter.setFont(_FONT_CELL_NUM)
+            painter.setPen(self._main_col)
+            painter.drawText(
+                QRectF(4, 0, w - 4, h),
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                self._main_text,
+            )
+        painter.end()
 
 
 class DetailBreakdownWidget(QWidget):
@@ -318,6 +365,7 @@ class DetailBreakdownWidget(QWidget):
     ) -> None:
         super().__init__(parent)
         self._row_lines = 0
+        self.data_key = (producers, consumers)
 
         outer = QHBoxLayout(self)
         outer.setContentsMargins(24, 4, 16, 8)
@@ -583,17 +631,31 @@ class RefreshIndicatorWidget(QWidget):
         self._progress: float = 0.0
         self._scanning: bool = False
         self._spin_angle: int = 0
+        self._last_paint_step: int = -1
 
     def set_state(self, progress: float, scanning: bool) -> None:
-        self._progress = max(0.0, min(1.0, progress))
+        new_prog = max(0.0, min(1.0, progress))
+        step = int(new_prog * 24)
+        changed = (scanning != self._scanning) or scanning or (step != self._last_paint_step)
+        self._progress = new_prog
         self._scanning = scanning
+        self._last_paint_step = step
         if scanning:
-            self._spin_angle = (self._spin_angle + 28) % 360
-        self.update()
+            self._spin_angle = (self._spin_angle + 30) % 360
+        if changed:
+            self.update()
 
     def mousePressEvent(self, event) -> None:  # type: ignore[override]
         if event.button() == Qt.MouseButton.LeftButton:
             self.clicked.emit()
+            event.accept()
+
+    def mouseReleaseEvent(self, event) -> None:  # type: ignore[override]
+        if event.button() == Qt.MouseButton.LeftButton:
+            event.accept()
+
+    def mouseDoubleClickEvent(self, event) -> None:  # type: ignore[override]
+        if event.button() == Qt.MouseButton.LeftButton:
             event.accept()
 
     def paintEvent(self, event) -> None:  # type: ignore[override]

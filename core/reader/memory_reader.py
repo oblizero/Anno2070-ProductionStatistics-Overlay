@@ -471,12 +471,12 @@ class AnnoMemoryReader:
         for rbase, size in regions_to_scan:
             region_idx += 1
             self._initial_scan_progress = region_idx / total_regions
-            # Fast startup / manual rescan; gentle pacing on automatic background rescans
+            # Fast startup / manual rescan; gentle GIL-friendly pacing on automatic background rescans
             if is_initial or fast:
                 if region_idx % 12 == 0:
                     time.sleep(0.001)
-            elif region_idx > 1:
-                time.sleep(0.004)
+            else:
+                time.sleep(0.005 if size > 4 * 1024 * 1024 else 0.002)
             try:
                 buf = self._pm.read_bytes(rbase, size)
             except Exception:
