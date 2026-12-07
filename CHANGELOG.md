@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.9.1-beta] - 2026-12-07
+
 ### Added
 - **Smooth Detail Expand/Collapse Animation:** Expanding or collapsing a resource breakdown row now smoothly animates open (`OutCubic`) and closed (`InCubic`) instead of snapping abruptly.
 
